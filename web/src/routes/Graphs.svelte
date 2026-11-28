@@ -62,7 +62,12 @@
   // Sous isn't sure of, in the queue's order.
   const SHOWN = 3;
   const flaggedIn = (g, nodeID) => g.items.filter((it) => it.node_id === nodeID);
-  const actionsOf = (g) => [...new Set(g.items.map((it) => it.node_id))];
+  // In the recipe's order: by step, then where in the step.
+  const place = (g, nodeID) => {
+    const src = graphs[g.id]?.nodes.find((n) => n.id === nodeID)?.source;
+    return src ? src.step * 1e6 + src.start : Infinity;
+  };
+  const actionsOf = (g) => [...new Set(g.items.map((it) => it.node_id))].sort((a, b) => place(g, a) - place(g, b));
   const nodeOf = (g, nodeID) => graphs[g.id]?.nodes.find((n) => n.id === nodeID);
   // A problem naming an action, in words, without its id.
   const problemOf = (g, nodeID) => {
@@ -360,6 +365,10 @@
     border-top: 1.5px dashed var(--perf);
     display: grid;
     gap: var(--space-2);
+  }
+  /* Whatever is scrolled to stops clear of the save foot. */
+  :global(html:has(.save-bar)) {
+    scroll-padding-bottom: 6rem;
   }
   .save-bar {
     position: sticky;

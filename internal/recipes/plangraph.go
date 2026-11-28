@@ -69,7 +69,7 @@ func attentionHands(n ActionNode) int {
 	case AttentionActive:
 		return 10
 	case AttentionIntermittent:
-		every := 10
+		every := defaultCheckMin
 		if n.CheckInterval != nil && n.CheckInterval.Value > 0 {
 			every = n.CheckInterval.Value
 		}

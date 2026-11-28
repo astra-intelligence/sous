@@ -48,7 +48,11 @@ include breaking changes, and they're called out here.
   which.
 - Your kitchen lists pans and containers (a Dutch oven, sheet pans) and
   counter space, for step graphs to use. An update that leaves them out
-  keeps them as they are.
+  keeps them as they are. A meal plan's timeline gives each its own lane,
+  named as you named it.
+- Drafting a graph again after editing a recipe keeps what you reviewed of
+  every action whose words didn't change, so a fixed typo only asks about
+  the action it was in.
 
 ### Changed
 - Upgrading runs database migrations 4 and 5, which add the step graph,
@@ -59,6 +63,11 @@ include breaking changes, and they're called out here.
   is refused until one finishes or is cancelled. Sous doesn't follow
   redirects from its models' endpoint, and refuses an `OUTPOST_AI_URL` that
   isn't a plain http(s) URL.
+
+### Fixed
+- Scrolling to something (a link's target, the next question in a review)
+  stops clear of the sticky header and a page's sticky foot, rather than
+  under them.
 
 ## [0.6.0] - 2026-11-25
 

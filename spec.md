@@ -1259,11 +1259,22 @@ in seconds counts as a stated time (at least a minute).
 In the app, review is by action: an action needing review shows its labels
 as a sentence with the unsure ones marked, confirmed whole with Looks right
 (which resolves every label of the action as it stands) or opened with Fix
-to change any of them. The API stays per label.
+to change any of them; Done, after Fix, confirms whatever wasn't changed.
+The API stays per label.
+
+An oven action whose own words give no temperature takes the one in effect
+where its words start: the last stated earlier in its step, or else in the
+steps before ("Bake for 15 minutes, then lower the oven to 350°F": the
+first bake is at the preheat's 425°F). Setting an action to a check now and
+then in review, with no interval sent, makes it every 10 minutes, as the
+planner reads a missing one, rather than a graph its own check refuses.
 
 The save checks the recipe and graph haven't changed while the models
 worked (412 for the recipe, 409 for a graph saved meanwhile). An upgrade of
-a recipe with a graph needs `force`. Without an upgrader configured, or with
+a recipe with a graph needs `force`. A redraft keeps what someone reviewed
+of each action whose id, words and restatement are unchanged (an action
+reviewed with no hold keeps none), so fixing a word in one step asks only
+about the actions that word touched. Without an upgrader configured, or with
 Ollama unreachable, missing a model or short of memory for it, upgrades
 are 503 `unavailable` (a background job waits and retries); a model too slow
 to answer fails that recipe. Without a graph model, `upgrade_recipe` and

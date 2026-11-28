@@ -126,6 +126,7 @@ func (s *Service) upgradeWith(ctx context.Context, c identity.Caller, in Upgrade
 	if err != nil {
 		return UpgradeResult{}, err
 	}
+	keepReviewed(g.Nodes, prev)
 	g.Status = GraphDraft
 	if in.Mode == UpgradeApply {
 		g.Status = GraphNeedsReview
@@ -830,6 +831,64 @@ type ResolveResult struct {
 // ResolveReview sets the chosen labels as the caller's own, reviewed by
 // them, and records each one that differs from what a model said, to learn
 // from.
+// keepReviewed carries a person's review over a redraft: an action with
+// the same id, words and restatement as before keeps the labels someone
+// reviewed, so fixing a word in one step doesn't ask about the rest again.
+// Review is by action, so a reviewed action that had no hold was answered
+// "use at once", and keeps none.
+func keepReviewed(nodes []ActionNode, prev *RecipeGraph) {
+	if prev == nil {
+		return
+	}
+	old := map[string]*ActionNode{}
+	for i := range prev.Nodes {
+		old[prev.Nodes[i].ID] = &prev.Nodes[i]
+	}
+	for i := range nodes {
+		n := &nodes[i]
+		p := old[n.ID]
+		if p == nil || p.Source.Quote != n.Source.Quote || p.Text != n.Text || p.Implied != n.Implied {
+			continue
+		}
+		seen := false
+		reviewed := func(by *string) bool {
+			seen = seen || by != nil
+			return by != nil
+		}
+		if reviewed(p.Action.ReviewedBy) {
+			n.Action = p.Action
+		}
+		if reviewed(p.Duration.ReviewedBy) {
+			n.Duration = p.Duration
+		}
+		if reviewed(p.Attention.ReviewedBy) {
+			n.Attention = p.Attention
+			n.CheckInterval = p.CheckInterval
+		}
+		if p.CheckInterval != nil && reviewed(p.CheckInterval.ReviewedBy) {
+			n.CheckInterval = p.CheckInterval
+		}
+		if p.Interruptible != nil && reviewed(p.Interruptible.ReviewedBy) {
+			n.Interruptible = p.Interruptible
+		}
+		if p.Equipment != nil && reviewed(p.Equipment.ReviewedBy) {
+			n.Equipment = p.Equipment
+		}
+		if p.TimingAnchor != nil && reviewed(p.TimingAnchor.ReviewedBy) {
+			n.TimingAnchor = p.TimingAnchor
+		}
+		switch {
+		case p.Hold != nil && reviewed(p.Hold.ReviewedBy):
+			n.Hold = p.Hold
+		case p.Hold == nil && seen:
+			n.Hold = nil
+		}
+	}
+}
+
+// defaultCheckMin is how often "a check now and then" is when nothing says.
+const defaultCheckMin = 10
+
 func (s *Service) ResolveReview(ctx context.Context, c identity.Caller, in ResolveRequest) (ResolveResult, error) {
 	who, err := author(c)
 	if err != nil {
@@ -924,6 +983,16 @@ func (s *Service) ResolveReview(ctx context.Context, c identity.Caller, in Resol
 				return Errorf(CodeInvalid, "%s.%s: the value isn't the field's shape: %v", ch.NodeID, ch.Field, err)
 			}
 			stamp[graphLabelRef{n.ID, ch.Field}] = true
+			// "A check now and then", with nothing saying how often: every
+			// 10 minutes, as the planner reads it, rather than a graph its
+			// own check refuses.
+			if ch.Field == "attention" && n.Attention.Value == AttentionIntermittent && n.CheckInterval == nil && !slices.ContainsFunc(in.Items, func(x ResolveChoice) bool {
+				return x.NodeID == n.ID && x.Field == "check_interval_min"
+			}) {
+				one := 1.0
+				n.CheckInterval = &Label[int]{Value: defaultCheckMin, Source: "user", Confidence: &one}
+				stamp[graphLabelRef{n.ID, "check_interval_min"}] = true
+			}
 			var afterJSON string
 			for _, l := range labelsOf(n) {
 				if l.field == ch.Field {

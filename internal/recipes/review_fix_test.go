@@ -71,3 +71,79 @@ func TestReviewStampSurvivesLaterSave(t *testing.T) {
 		}
 	}
 }
+
+// Choosing "a check now and then" in review, with nothing saying how
+// often, mustn't leave a graph its own check refuses.
+func TestReviewIntermittentGetsInterval(t *testing.T) {
+	s := upgradeService(t, &fakeGen{drafts: []StructureDraft{toastDraft()}}, &fakeDec{answers: toastAnswers()})
+	ann := person(t, s, "Ann")
+	r := tinyRecipe(t, s, ann)
+	res, err := s.UpgradeRecipe(ctx, ann, UpgradeRequest{ID: r.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ""
+	for _, n := range res.Graph.Graph.Nodes {
+		if n.CheckInterval == nil && n.Attention.Value != AttentionIntermittent {
+			id = n.ID
+		}
+	}
+	if id == "" {
+		t.Fatal("no action without an interval to try")
+	}
+	out, err := s.ResolveReview(ctx, ann, ResolveRequest{RecipeID: r.ID, GraphVersion: res.Graph.Graph.Version,
+		Items: []ResolveChoice{{NodeID: id, Field: "attention", Value: "intermittent"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range out.Graph.Graph.Nodes {
+		if n.ID == id && (n.CheckInterval == nil || n.CheckInterval.Value != defaultCheckMin || n.CheckInterval.ReviewedBy == nil) {
+			t.Errorf("no interval for a check now and then: %s", dump(n.CheckInterval))
+		}
+	}
+	for _, e := range out.Graph.Check.Errors {
+		if e.Code == "no_check_interval" {
+			t.Errorf("the check refuses it: %s", e.Message)
+		}
+	}
+}
+
+// Fixing a word in one step and drafting again keeps what someone reviewed
+// of the actions whose words didn't change, and only those.
+func TestRedraftKeepsReview(t *testing.T) {
+	second := toastDraft()
+	second.Nodes[0].Quote = "Heat the oven to 425°F."
+	s := upgradeService(t, &fakeGen{drafts: []StructureDraft{toastDraft(), second}}, &fakeDec{answers: toastAnswers()})
+	ann := person(t, s, "Ann")
+	r := tinyRecipe(t, s, ann)
+	res, err := s.UpgradeRecipe(ctx, ann, UpgradeRequest{ID: r.ID, Mode: UpgradeApply})
+	if err != nil {
+		t.Fatal(err)
+	}
+	burner := []EquipmentClaim{{Resource: ResBurner, Count: 1, Scope: "whole_node"}}
+	if _, err := s.ResolveReview(ctx, ann, ResolveRequest{RecipeID: r.ID, GraphVersion: res.Graph.Graph.Version, Items: []ResolveChoice{
+		{NodeID: "toast", Field: "equipment", Value: burner},
+		{NodeID: "preheat", Field: "duration", Value: Duration{Min: 15, Typical: 15, Max: 15}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err = s.Update(ctx, ann, r.ID, r.Version, RecipePatch{Steps: Some([]string{"Heat the oven to 425°F.", "Toast the bread for 5 minutes, then butter it."})}); err != nil {
+		t.Fatal(err)
+	}
+	res, err = s.UpgradeRecipe(ctx, ann, UpgradeRequest{ID: r.ID, Mode: UpgradeApply, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range res.Graph.Graph.Nodes {
+		switch n.ID {
+		case "toast":
+			if n.Equipment == nil || n.Equipment.Value[0].Resource != ResBurner || n.Equipment.ReviewedBy == nil {
+				t.Errorf("toast lost its review: %s", dump(n.Equipment))
+			}
+		case "preheat":
+			if n.Duration.Value.Typical == 15 || n.Duration.ReviewedBy != nil {
+				t.Errorf("preheat's words changed, but it kept the old review: %s", dump(n.Duration))
+			}
+		}
+	}
+}

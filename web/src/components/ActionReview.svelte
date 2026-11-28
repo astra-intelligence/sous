@@ -1,7 +1,8 @@
 <script>
   // One action, reviewed as a whole: its labels read as a sentence, the
   // parts Sous isn't sure of marked "?"; Looks right confirms the lot, Fix
-  // opens every label as a question (the unsure ones first). An action Sous
+  // opens every label as a question (the unsure ones first), and Done
+  // confirms whatever wasn't changed. An action Sous
   // was sure of is the sentence and a quiet Fix. Answers live in the parent
   // (chosen, keyed "<node>|<field>") until it saves them.
   import { Check, TriangleAlert } from '@lucide/svelte';
@@ -69,7 +70,9 @@
       {#each questions as it (it.field)}
         <LabelChoice item={it} chosen={chosen[key(it.field)]} onchoose={(v) => onchoose(it, v)} {kitchen} />
       {/each}
-      <button type="button" class="fix" aria-expanded="true" onclick={() => (open = false)}>Done</button>
+      <!-- Done means the action's been looked at: what wasn't changed is
+           confirmed as it stands, as Looks right would. -->
+      <button type="button" class="fix" aria-expanded="true" onclick={() => { open = false; if (needs && !checked) onlooksright(node); }}>Done</button>
     </div>
   {/if}
 </div>

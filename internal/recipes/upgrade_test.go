@@ -802,3 +802,28 @@ func TestGraphOverview(t *testing.T) {
 		t.Errorf("the graph itself says %s", v.Graph.Status)
 	}
 }
+
+func TestTempAt(t *testing.T) {
+	r := Recipe{Steps: []Step{
+		{Text: "Heat the oven to 425°F (220°C) with a rack in the lower third."},
+		{Text: "Bake for 15 minutes, then lower the oven to 350°F (175°C) and bake until set, 40 to 45 minutes."},
+	}}
+	temps := []*int{ref(425), ref(350)}
+	at := func(start int) int {
+		v := tempAt(r, temps, SourceSpan{Step: 2, Start: start})
+		if v == nil {
+			return 0
+		}
+		return *v
+	}
+	if got := at(0); got != 425 {
+		t.Errorf("first bake: %d, want the preheat's 425", got)
+	}
+	later := len([]rune("Bake for 15 minutes, then lower the oven to 350°F (175°C) and "))
+	if got := at(later); got != 350 {
+		t.Errorf("after lowering: %d, want 350", got)
+	}
+	if v := tempAt(r, temps, SourceSpan{Step: 1}); v != nil {
+		t.Errorf("first step, before its own words: %d", *v)
+	}
+}

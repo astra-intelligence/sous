@@ -609,7 +609,7 @@ func (u *Upgrader) classify(ctx context.Context, r Recipe, k KitchenProfile, g *
 				// Only a temperature an oven can be: "cool to 105°F" isn't one.
 				if t, ok := ovenTemp(n.Source.Quote); ok && t >= minOvenTemp && t <= maxOvenTemp {
 					c.TempF = &t
-				} else if t := temps[n.Source.Step-1]; t != nil {
+				} else if t := tempAt(r, temps, n.Source); t != nil {
 					c.TempF = ref(*t)
 				}
 			}
@@ -657,6 +657,28 @@ func (u *Upgrader) classify(ctx context.Context, r Recipe, k KitchenProfile, g *
 		}
 	}
 	return nil
+}
+
+var clauseRE = regexp.MustCompile(`[.;,]\s|\bthen\b`)
+
+// tempAt is the oven temperature in effect where an action's words start:
+// the last stated earlier in its step ("Bake for 15 minutes, then lower
+// the oven to 350°F": the first bake is still at the preheat's 425°F), or
+// else the latest from the steps before.
+func tempAt(r Recipe, temps []*int, src SourceSpan) *int {
+	words := []rune(r.Steps[src.Step-1].Text)
+	before := string(words[:min(src.Start, len(words))])
+	var t *int
+	// Clause by clause, so "425°F (220°C)" reads as one temperature.
+	for _, c := range clauseRE.Split(before, -1) {
+		if v, ok := ovenTemp(c); ok && v >= minOvenTemp && v <= maxOvenTemp {
+			t = ref(v)
+		}
+	}
+	if t == nil && src.Step >= 2 {
+		t = temps[src.Step-2]
+	}
+	return t
 }
 
 // wordsDisagree marks a label the action's own words contradict: its

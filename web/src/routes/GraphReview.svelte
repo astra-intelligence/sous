@@ -438,6 +438,15 @@
       top: calc(var(--bar-shown, 0px) + var(--space-3));
     }
   }
+  /* Whatever is scrolled to (a question, Done) stops clear of the foot. */
+  :global(html:has(main.graph)) {
+    scroll-padding-bottom: 6.5rem;
+  }
+  @media (max-width: 900px) {
+    :global(html:has(main.graph)) {
+      scroll-padding-bottom: 10rem;
+    }
+  }
   .bar {
     position: sticky;
     bottom: 0;
