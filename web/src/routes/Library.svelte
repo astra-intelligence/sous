@@ -680,7 +680,7 @@
     align-self: center;
   }
   .using:focus-within {
-    border-color: var(--red);
+    border-color: var(--focus);
   }
   .using > label {
     color: var(--ink-3);
@@ -761,7 +761,7 @@
      drawn on the list item that holds it. */
   .grid > li:has(> .card:focus-visible),
   .hung > li:has(> .hang:focus-visible) {
-    outline: 2px solid var(--red);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
   .card:focus-visible,

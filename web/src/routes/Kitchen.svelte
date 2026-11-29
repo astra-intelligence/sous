@@ -174,7 +174,7 @@
   .problem {
     margin-top: var(--space-4);
     font-weight: 700;
-    color: var(--red);
+    color: var(--danger);
   }
   .panel {
     margin-top: var(--space-5);
@@ -245,7 +245,7 @@
   }
   input:focus {
     outline: none;
-    border-bottom-color: var(--red);
+    border-bottom-color: var(--focus);
   }
   .icon {
     display: inline-grid;

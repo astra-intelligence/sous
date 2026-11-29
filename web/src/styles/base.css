@@ -205,15 +205,15 @@ img {
 }
 
 .btn.primary {
-  background: var(--red);
-  border-color: var(--red);
-  color: var(--on-red);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
 }
 
 @media (hover: hover) {
   .btn.primary:hover {
-    background: var(--red-press);
-    border-color: var(--red-press);
+    background: var(--primary-press);
+    border-color: var(--primary-press);
   }
 }
 

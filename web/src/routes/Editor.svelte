@@ -803,9 +803,11 @@
     field-sizing: content;
     outline: none;
   }
-  .title:focus,
+  .title:focus {
+    border-bottom-color: var(--focus);
+  }
   .title[aria-invalid='true'] {
-    border-bottom-color: var(--red);
+    border-bottom-color: var(--danger);
   }
   .field-error {
     color: var(--danger);
@@ -841,7 +843,7 @@
   .field input:focus,
   .field textarea:focus,
   .times input:focus {
-    border-bottom-color: var(--red);
+    border-bottom-color: var(--focus);
   }
 
   section {
@@ -1008,7 +1010,7 @@
   }
   .tf input[type='number']:focus {
     outline: none;
-    border-bottom-color: var(--red);
+    border-bottom-color: var(--focus);
   }
   .tf select {
     min-height: 40px;
@@ -1133,7 +1135,7 @@
     gap: var(--space-4);
   }
   .times input[aria-invalid='true'] {
-    border-bottom-color: var(--red);
+    border-bottom-color: var(--danger);
   }
   .times-hint {
     grid-column: 1 / -1;

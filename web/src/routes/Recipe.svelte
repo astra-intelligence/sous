@@ -1603,8 +1603,10 @@
     background: var(--ticket);
     color: var(--ink);
   }
+  /* The fallback is the token's own value, for a browser whose ::backdrop
+     doesn't inherit custom properties. */
   .keys::backdrop {
-    background: rgb(20 24 28 / 0.4);
+    background: var(--scrim, rgb(20 24 28 / 0.4));
   }
   .keys h2 {
     padding-bottom: var(--space-2);
@@ -1629,7 +1631,7 @@
     min-width: 1.75rem;
     padding: 1px var(--space-1);
     border: 1.5px solid var(--ink-3);
-    border-radius: var(--radius);
+    border-radius: min(var(--radius), 4px); /* a keycap, even where the theme rounds */
     font-family: inherit;
     font-size: 0.875rem;
     font-weight: 700;
@@ -1735,7 +1737,7 @@
     border-top: 1px solid var(--perf);
   }
   .ing-sheet::backdrop {
-    background: rgb(20 24 28 / 0.4);
+    background: var(--scrim, rgb(20 24 28 / 0.4));
   }
   .ing-sheet[open] {
     animation: rise 200ms var(--ease-out);

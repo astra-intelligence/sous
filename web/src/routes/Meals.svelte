@@ -203,7 +203,7 @@
   }
   input:focus {
     outline: none;
-    border-bottom-color: var(--red);
+    border-bottom-color: var(--focus);
   }
   input[aria-invalid='true'] {
     border-bottom-color: var(--danger);

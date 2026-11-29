@@ -527,7 +527,7 @@
     width: 26px;
     height: 26px;
     border: 2px solid var(--ink);
-    border-radius: var(--radius);
+    border-radius: min(var(--radius), 4px); /* round, it would read as a radio */
     margin-top: -1px;
   }
   .amt {
@@ -633,16 +633,16 @@
     color: var(--ink-3);
   }
   .tick.done {
-    background: var(--red);
-    color: var(--ticket);
+    background: var(--alarm);
+    color: var(--on-alarm);
     animation: ring 1.2s var(--ease-out) 3;
   }
   .tick.done .t-label,
   .tick.done .t-clock {
-    color: var(--ticket);
+    color: var(--on-alarm);
   }
   .tick.done .icon-btn:hover {
-    background: var(--red-press);
+    background: var(--alarm-press);
   }
   @keyframes ring {
     0%, 30%, 100% {

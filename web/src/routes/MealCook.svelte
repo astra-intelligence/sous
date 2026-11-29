@@ -515,7 +515,7 @@
     color: var(--ink);
   }
   .late-at {
-    color: var(--red);
+    color: var(--danger);
   }
   .late-by {
     font-weight: 600;
@@ -752,27 +752,27 @@
   /* A ticket whose time is up turns solid red, like a finished timer; its
      buttons turn to paper so Done still reads. */
   .card.over {
-    background: var(--red);
-    color: var(--ticket);
+    background: var(--alarm);
+    color: var(--on-alarm);
   }
   .card.over .live,
   .card.over .state,
   .card.over .meta,
   .card.over .hands,
   .card.over .open {
-    color: var(--ticket);
+    color: var(--on-alarm);
   }
   .card.over .perf {
-    border-top-color: var(--ticket);
+    border-top-color: var(--on-alarm);
   }
   .card.over .btn {
-    border-color: var(--ticket);
+    border-color: var(--on-alarm);
     background: transparent;
-    color: var(--ticket);
+    color: var(--on-alarm);
   }
   .card.over .btn.primary {
-    background: var(--ticket);
-    color: var(--red);
+    background: var(--on-alarm);
+    color: var(--alarm);
   }
   /* Its own line under the ticket: a max-width here would let it sit
      beside the ticket and squeeze it. */
@@ -839,18 +839,18 @@
     min-height: 52px;
   }
   .tick.done {
-    background: var(--red);
-    color: var(--ticket);
+    background: var(--alarm);
+    color: var(--on-alarm);
   }
   .tick.done .t-label,
   .tick.done .t-what,
   .tick.done .t-clock {
-    color: var(--ticket);
+    color: var(--on-alarm);
   }
   .tick.done .btn {
-    background: var(--ticket);
-    border-color: var(--ticket);
-    color: var(--red);
+    background: var(--on-alarm);
+    border-color: var(--on-alarm);
+    color: var(--alarm);
   }
 
   .end {

@@ -9,8 +9,11 @@ include breaking changes, and they're called out here.
 
 ### Added
 - Under Outpost, Sous follows the theme picked for the Outpost portal:
-  its colours, fonts and corners, in light and dark. Without Outpost it
-  looks as it always has.
+  its colours, fonts and corners, in light and dark. Errors and a finished
+  timer show in the theme's red, never its accent; the main button is
+  the theme's ink; tickets stay lighter than the counter; and the phone's
+  status bar and an offline installed app keep the theme too. Without
+  Outpost it looks as it always has.
 
 ## [0.6.0] - 2026-11-25
 

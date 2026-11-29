@@ -262,7 +262,7 @@
   }
   nav a {
     white-space: nowrap;
-    padding: 7px 12px;
+    padding: 7px calc(12px - var(--themed) * 4); /* the theme's face is wider */
     border-radius: var(--radius);
     font-size: var(--ui);
     font-weight: 600;
@@ -293,7 +293,7 @@
     color: var(--ink-2);
   }
   .search:focus-within {
-    border-color: var(--red);
+    border-color: var(--focus);
   }
   .search input {
     flex: 1;
@@ -318,7 +318,7 @@
     font: 600 0.75rem var(--sans);
     color: var(--ink-3);
     border: 1px solid var(--perf);
-    border-radius: var(--radius);
+    border-radius: min(var(--radius), 4px); /* a keycap, even where the theme rounds */
     padding: 1px 5px;
   }
   .add {
@@ -443,7 +443,7 @@
       gap: var(--space-4);
     }
     nav a {
-      padding: 7px 10px;
+      padding: 7px calc(10px - var(--themed) * 3);
     }
     .search {
       min-width: 10rem;
