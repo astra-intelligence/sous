@@ -1251,9 +1251,10 @@ and appliance words for equipment; resting, chilling and baking words for a
 passive action) its confidence rises halfway to certain, as a second,
 independent reading. When they contradict it (the words name the oven or a burner and the
 model chose otherwise; they say the action looks after itself and the
-model says active), its confidence drops to 0.4, under every threshold,
-whatever the model said, and the words' answer leads its alternatives, so
-the model's confident mistakes are asked about too. A time the words state
+model says active), the words' answer becomes the label and the model's
+pick leads its alternatives, and its confidence drops to 0.4, under every
+threshold, whatever the model said, so the model's confident mistakes are
+asked about too. A time the words state
 in seconds counts as a stated time (at least a minute).
 
 In the app, review is by action: an action needing review shows its labels

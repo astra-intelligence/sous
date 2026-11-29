@@ -569,8 +569,8 @@ func (u *Upgrader) classify(ctx context.Context, r Recipe, k KitchenProfile, g *
 			wordsAgree(n.Attention.Confidence)
 		case heard.HandsOn != nil && !*heard.HandsOn && n.Attention.Value == AttentionActive:
 			// The words say it looks after itself (bake, simmer, chill) but
-			// the model says busy throughout: however sure the model was, a
-			// person should look, with the words' answer offered first.
+			// the model says busy throughout: the words win, and however
+			// sure the model was, a person should look.
 			wordsDisagree(&n.Attention, AttentionPassive)
 		}
 		if n.Attention.Value == AttentionIntermittent {
@@ -625,7 +625,8 @@ func (u *Upgrader) classify(ctx context.Context, r Recipe, k KitchenProfile, g *
 			wordsAgree(eq.Confidence)
 		default:
 			// The words name other equipment ("simmer" is a burner) than
-			// the model chose: a person should look, whatever its confidence.
+			// the model chose: the words win, and a person should look,
+			// whatever the model's confidence.
 			wordsDisagree(&eq, claim(wordRes))
 		}
 		n.Equipment = &eq
@@ -681,18 +682,19 @@ func tempAt(r Recipe, temps []*int, src SourceSpan) *int {
 	return t
 }
 
-// wordsDisagree marks a label the action's own words contradict: its
-// confidence drops below every review threshold, and the words' answer
-// leads the alternatives, so review asks and offers it.
+// wordsDisagree settles a label the action's own words contradict: the
+// words' answer becomes its value, the model's pick leads the
+// alternatives, and its confidence drops below every review threshold, so
+// review still asks, offering the model's answer as the other choice.
 func wordsDisagree[T any](l *Label[T], heard T) {
 	c := min(*l.Confidence, round3(contradicted))
-	l.Confidence = &c
-	alts := []Alternative[T]{{Value: heard, Probability: c}}
+	alts := []Alternative[T]{{Value: l.Value, Probability: *l.Confidence}}
 	for _, a := range l.Alternatives {
-		if !sameJSON(a.Value, heard) {
+		if !sameJSON(a.Value, heard) && !sameJSON(a.Value, l.Value) {
 			alts = append(alts, a)
 		}
 	}
+	l.Value, l.Confidence = heard, &c
 	l.Alternatives = alts[:min(len(alts), 3)]
 }
 

@@ -545,8 +545,8 @@ func TestReviewPolicy(t *testing.T) {
 	}
 }
 
-// A label the action's words contradict is asked about however sure the
-// model was, with the words' answer offered first.
+// A label the action's words contradict takes the words' answer, and is
+// asked about however sure the model was, with the model's answer offered.
 func TestWordsContradict(t *testing.T) {
 	answers := toastAnswers()
 	answers["Toast the"]["equipment"] = ranked{"none", 0.95}       // "toast the bread": no oven word, left alone
@@ -564,7 +564,8 @@ func TestWordsContradict(t *testing.T) {
 			continue
 		}
 		e := n.Equipment
-		if *e.Confidence != 0.4 || len(e.Alternatives) == 0 || e.Alternatives[0].Value[0].Resource != ResOven {
+		if *e.Confidence != 0.4 || len(e.Value) == 0 || e.Value[0].Resource != ResOven ||
+			len(e.Alternatives) == 0 || len(e.Alternatives[0].Value) == 0 || e.Alternatives[0].Value[0].Resource != ResBurner {
 			t.Errorf("contradicted equipment: %s", dump(e))
 		}
 	}

@@ -53,6 +53,9 @@ include breaking changes, and they're called out here.
 - Drafting a graph again after editing a recipe keeps what you reviewed of
   every action whose words didn't change, so a fixed typo only asks about
   the action it was in.
+- When an action's own words contradict Laya ("toast in a dry skillet" that
+  it labels as the oven), the words' answer is the label, still asked about,
+  with Laya's offered as the other choice.
 
 ### Changed
 - Upgrading runs database migrations 4 and 5, which add the step graph,
