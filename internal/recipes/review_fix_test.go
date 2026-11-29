@@ -1,6 +1,10 @@
 package recipes
 
-import "testing"
+import (
+	"errors"
+	"strings"
+	"testing"
+)
 
 // A correction to a value label drops the alternatives the model weighed for
 // the old value, as it does for the pointer labels.
@@ -145,5 +149,23 @@ func TestRedraftKeepsReview(t *testing.T) {
 				t.Errorf("preheat's words changed, but it kept the old review: %s", dump(n.Duration))
 			}
 		}
+	}
+}
+
+// A model that was reached but failed (here, too slow) is the request's
+// answer for one recipe, as unavailable with what went wrong, not a
+// storage failure; it isn't a reason for a job to wait.
+func TestUpgradeModelFailed(t *testing.T) {
+	failed := &ModelError{Err: errors.New("the model didn't answer within 10m0s")}
+	s := upgradeService(t, &fakeGen{err: failed}, &fakeDec{answers: toastAnswers()})
+	ann := person(t, s, "Ann")
+	r := create(t, s, ann, RecipeInput{Title: "Toast", Ingredients: []string{"2 slices bread"},
+		Steps: []string{"Toast the bread for 5 minutes."}})
+	_, err := s.UpgradeRecipe(ctx, ann, UpgradeRequest{ID: r.ID})
+	if !hasCode(err, CodeUnavailable) || !strings.Contains(err.Error(), "didn't answer within") {
+		t.Errorf("got %v", err)
+	}
+	if errors.Is(err, ErrModelsUnavailable) {
+		t.Errorf("a slow model isn't the models being unreachable: %v", err)
 	}
 }

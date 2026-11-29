@@ -152,7 +152,7 @@ func (c *Client) post(ctx context.Context, path string, body, out any) error {
 				resp.StatusCode == http.StatusServiceUnavailable) {
 			return fmt.Errorf("%w: %s", ErrUnreachable, e.Error)
 		}
-		return fmt.Errorf("ollama %s: %s: %s", path, resp.Status, e.Error)
+		return &recipes.ModelError{Err: fmt.Errorf("ollama %s: %s: %s", path, resp.Status, e.Error)}
 	}
 	return json.Unmarshal(data, out)
 }
@@ -234,7 +234,7 @@ func (c *Client) Decide(ctx context.Context, state string, qs []recipes.Question
 	}
 	for _, q := range qs {
 		if _, ok := res[q.ID]; !ok {
-			return nil, fmt.Errorf("ollama: no answer to %s", q.ID)
+			return nil, &recipes.ModelError{Err: fmt.Errorf("ollama: no answer to %s", q.ID)}
 		}
 	}
 	return res, nil
@@ -250,7 +250,7 @@ func (c *Client) failed(err error) error {
 		return fmt.Errorf("%w at %s: %v", ErrUnreachable, c.BaseURL, err)
 	}
 	if errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) {
-		return fmt.Errorf("the model didn't answer within %s", c.HTTP.Timeout)
+		return &recipes.ModelError{Err: fmt.Errorf("the model didn't answer within %s", c.HTTP.Timeout)}
 	}
-	return fmt.Errorf("ollama: %w", err)
+	return &recipes.ModelError{Err: fmt.Errorf("ollama: %w", err)}
 }

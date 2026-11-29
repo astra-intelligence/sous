@@ -42,9 +42,20 @@ type UpgradeResult struct {
 	Unplaced int       `json:"unplaced_quotes" jsonschema:"actions whose quoted words weren't found in their step; they point at the whole step"`
 }
 
-// unavailable turns a failure to reach the models into CodeUnavailable.
+// ModelError is a model that was reached but failed: too slow, or an
+// error or no answer from it. A background job counts it as the recipe's
+// failure and moves on; a request for one recipe says so, rather than
+// that Sous's storage failed.
+type ModelError struct{ Err error }
+
+func (e *ModelError) Error() string { return e.Err.Error() }
+func (e *ModelError) Unwrap() error { return e.Err }
+
+// unavailable turns a failure to reach the models, or of a model, into
+// CodeUnavailable.
 func unavailable(err error) error {
-	if errors.Is(err, ErrModelsUnavailable) {
+	var me *ModelError
+	if errors.Is(err, ErrModelsUnavailable) || errors.As(err, &me) {
 		return Errorf(CodeUnavailable, "%v", err)
 	}
 	return err
