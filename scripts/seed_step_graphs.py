@@ -17,6 +17,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "internal")
@@ -44,7 +45,12 @@ def main(base: str, person: str) -> None:
     else:
         sys.exit("Sous didn't become ready with recipes")
     req("POST", "/v1/people", {"name": person}, named=False)
+    # Every page: a library of more than 200 would otherwise miss the
+    # samples past the first.
     titles = {r["title"]: r["id"] for r in page["items"]}
+    while page.get("next_cursor"):
+        page = req("GET", "/v1/recipes?limit=200&cursor=" + urllib.parse.quote(page["next_cursor"]), named=False)
+        titles.update({r["title"]: r["id"] for r in page.get("items", [])})
     for f in sorted(glob.glob(os.path.join(ROOT, "recipes", "testdata", "graphs", "*.json"))):
         fx = json.load(open(f))
         title = json.load(open(os.path.join(ROOT, "samples", "data", fx["sample"] + ".json")))["title"]
