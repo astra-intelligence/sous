@@ -7,6 +7,16 @@ include breaking changes, and they're called out here.
 
 ## [Unreleased]
 
+### Added
+- Scale a recipe: − and + beside the ingredients (or the `-` and `+` keys)
+  set how many it serves, or a multiple from ×½ to ×4 when the recipe
+  doesn't say. Amounts round to what a cook measures (eighths and thirds of
+  a spoon or cup, halves of a carrot, quarters of a pound, whole grams),
+  spoons and cups move to the unit that reads best, and a note's opening
+  amount ("170 g") scales with its line. Cook mode reads the same amounts
+  and says it's scaled. Nothing is saved: the recipe stays as written, and
+  amounts in the method aren't changed.
+
 ## [0.6.0] - 2026-11-25
 
 ### Added

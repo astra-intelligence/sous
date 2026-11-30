@@ -19,6 +19,10 @@ it keeps lives in one folder you can back up.
   the text. A "Save to Sous" Siri Shortcut saves a link without opening Sous.
 - **Find what to cook.** Browse by course, search by title, tag or
   ingredient, or find recipes that use what you have.
+- **Scale a recipe.** Set how many it serves (or ×½ to ×4 when it doesn't
+  say), and the ingredients follow, rounded to amounts you can measure:
+  6 tsp becomes 2 tbsp, a third of a carrot becomes a half. Cook mode uses
+  the same amounts.
 - **Cook mode.** One step at a time in large type, with ingredients to tick
   off, timers that start from the step's own wording, and the screen kept on.
 - **Holiday meals.** Plan several recipes for one sitting. Sous lays every
