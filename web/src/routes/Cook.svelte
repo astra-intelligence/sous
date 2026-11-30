@@ -5,11 +5,16 @@
   import { session, toast } from '../lib/session.svelte.js';
   import { getRecipe } from '../lib/library.js';
   import { amount, duration } from '../lib/format.js';
+  import { scaleRow, unscalable, savedFactor, times } from '../lib/scale.js';
   import { timers, findDurations, startTimer, remaining, togglePause, dismiss, restore, counting, clearAll, clock } from '../lib/timers.svelte.js';
   import Markdown from '../components/Markdown.svelte';
   import { plainText } from '../lib/markdown.js';
 
   let { id } = $props();
+  // The scale set on the recipe page, for this tab.
+  const factor = savedFactor(id);
+  const scaled = Math.abs(factor - 1) > 1e-9;
+  const scaleSaid = (r) => (r.servings ? `Scaled to serve ${Math.round(r.servings * factor * 100) / 100}` : `Scaled ${times(factor)}`);
   let recipe = $state(null);
   let error = $state(null);
   let awake = $state(false);
@@ -262,17 +267,18 @@
     <div class="body">
       <a class="skip-step" href="#step" onclick={toStep}>Skip to the step</a>
       <aside class="ingredients sheet" id="cook-ingredients" class:open={sheet} aria-label="Ingredients">
-        <div class="ing-head"><h2 class="label">Ingredients</h2><span class="label">{checked.length} of {checked.length + left} gathered</span><button class="btn sheet-done" onclick={() => setSheet(false)}>Done</button></div>
+        <div class="ing-head"><h2 class="label">Ingredients</h2><span class="label">{checked.length} of {checked.length + left} gathered</span>{#if scaled}<span class="label scaled-to">{scaleSaid(recipe)}</span>{/if}<button class="btn sheet-done" onclick={() => setSheet(false)}>Done</button></div>
         {#each groups as g}
           {#if g.section}<h3>{g.section}</h3>{/if}
           <ul>
             {#each g.rows as { row, index }}
               {#if row.item}
+                {@const s = scaleRow(row, factor)}
                 <li>
                   <button class="ing" class:got={checked.includes(index)} aria-pressed={checked.includes(index)} onclick={() => toggleIngredient(index)}>
                     <span class="box" aria-hidden="true">{#if checked.includes(index)}<Check size={18} strokeWidth={3} />{/if}</span>
-                    <span class="amt fig">{amount(row)}</span>
-                    <span>{row.item}{#if row.note}<span class="note">, {row.note}</span>{/if}</span>
+                    <span class="amt fig">{amount(s)}</span>
+                    <span>{row.item}{#if s.note}<span class="note">, {s.note}</span>{/if}{#if scaled && unscalable(row)}<span class="note">, not scaled</span>{/if}</span>
                   </button>
                 </li>
               {/if}
@@ -495,6 +501,17 @@
   }
   .ing-head span {
     color: var(--ink-3);
+  }
+  /* Scaled on the recipe page: said under the head, in the live ink, since
+     the amounts aren't the recipe's own. */
+  .ing-head {
+    flex-wrap: wrap;
+  }
+  .ing-head .scaled-to {
+    flex-basis: 100%;
+    order: 3;
+    margin-top: var(--space-1);
+    color: var(--red);
   }
   .ingredients h3 {
     font-size: var(--ui);
