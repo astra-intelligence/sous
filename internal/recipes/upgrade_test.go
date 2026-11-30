@@ -223,15 +223,18 @@ func TestUpgradeRepairs(t *testing.T) {
 		t.Errorf("repair prompt: %s", gen.prompts[1])
 	}
 
-	// Still broken after the repair: saved anyway, with its errors, for a
-	// person to sort out.
+	// Still broken after the repair: refused, as review can't fix
+	// structure; nothing is saved.
 	gen2 := &fakeGen{drafts: []StructureDraft{bad}}
 	s2 := upgradeService(t, gen2, &fakeDec{answers: toastAnswers()})
 	bob := person(t, s2, "Bob")
 	r2 := tinyRecipe(t, s2, bob)
-	res, err = s2.UpgradeRecipe(ctx, bob, UpgradeRequest{ID: r2.ID, Mode: UpgradeApply})
-	if err != nil || res.Graph.Check.Valid || res.Graph.Graph.Status != GraphNeedsReview || res.Attempts != 2 {
-		t.Errorf("unrepaired: %v, valid %v, %s", err, res.Graph.Check.Valid, res.Graph.Graph.Status)
+	_, err = s2.UpgradeRecipe(ctx, bob, UpgradeRequest{ID: r2.ID, Mode: UpgradeApply})
+	if !isCode(err, CodeUnavailable) || !strings.Contains(err.Error(), "wasn't saved") || len(gen2.prompts) != 2 {
+		t.Errorf("unrepaired: %v (%d prompts)", err, len(gen2.prompts))
+	}
+	if v, err := s2.RecipeGraph(ctx, bob, r2.ID); err == nil && v.Graph.Version != 0 {
+		t.Errorf("unrepaired graph saved: %s", dump(v.Graph))
 	}
 }
 

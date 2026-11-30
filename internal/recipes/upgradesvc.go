@@ -206,7 +206,22 @@ func (u *Upgrader) run(ctx context.Context, r Recipe, k KitchenProfile) (GraphIn
 		prev = &d
 	}
 	if len(g.Nodes) == 0 {
-		return GraphInput{}, attempts, missed, fmt.Errorf("the graph model made no actions for this recipe")
+		return GraphInput{}, attempts, missed, &ModelError{Err: fmt.Errorf("the graph model made no actions for this recipe")}
+	}
+	// Still wrong after being sent back: review fixes labels, not
+	// structure, so such a graph could never be planned from. It isn't
+	// saved; the recipe keeps whatever graph it had.
+	if len(problems) > 0 {
+		msgs := make([]string, 0, min(len(problems), 5))
+		for _, p := range problems[:min(len(problems), 5)] {
+			msgs = append(msgs, p.Message)
+		}
+		more := ""
+		if len(problems) > 5 {
+			more = fmt.Sprintf("\n- and %d more", len(problems)-5)
+		}
+		return GraphInput{}, attempts, missed, &ModelError{Err: fmt.Errorf("the graph model's draft still had %d problems after a second try, so it wasn't saved:\n- %s%s",
+			len(problems), strings.Join(msgs, "\n- "), more)}
 	}
 	if err := u.classify(ctx, r, k, &g); err != nil {
 		return GraphInput{}, attempts, missed, err

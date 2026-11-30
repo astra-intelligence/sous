@@ -310,6 +310,8 @@
   .problem {
     margin-top: var(--space-4);
     font-weight: 700;
+    /* A refused draft lists its problems a line each. */
+    white-space: pre-line;
   }
   .hint {
     margin-top: var(--space-4);

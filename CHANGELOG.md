@@ -56,6 +56,10 @@ include breaking changes, and they're called out here.
 - When an action's own words contradict Laya ("toast in a dry skillet" that
   it labels as the oven), the words' answer is the label, still asked about,
   with Laya's offered as the other choice.
+- A draft Sous's own graph model still gets wrong after a second try isn't
+  saved: review can't fix its structure, so it could never be planned from.
+  Drafting says what was wrong, and a background job counts that recipe
+  failed.
 
 ### Changed
 - Upgrading runs database migrations 4 and 5, which add the step graph,

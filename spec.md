@@ -1209,8 +1209,11 @@ and background jobs write the structure too. Either way the steps are:
    An assistant's draft with any problem (or a quote not found in any step)
    is refused (400) with every problem listed, to fix and resend, and its
    `recipe_version` must be the recipe's current one (412 otherwise). A
-   graph model's errors go back to it once; a graph still in error is
-   saved anyway, for review.
+   graph model's errors go back to it once; a graph still in error isn't
+   saved (review fixes labels, not structure, so it could never be planned
+   from): the request is 503 `unavailable` listing the first problems, a
+   background job counts the recipe failed with them, and the recipe keeps
+   whatever graph it had.
 4. **Classify.** Two decision calls per action. The action question
    (prep, combine, heat, cool, rest, ferment, transfer, assemble, plate,
    setup, each as a short list of verbs) reads only the action's own words:
