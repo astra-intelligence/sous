@@ -166,7 +166,7 @@ img {
 /* The steel rail tickets hang from. */
 .rail {
   height: 10px;
-  border-radius: 5px;
+  border-radius: calc(var(--radius) * 5 / 3);
   background: linear-gradient(var(--steel-hi), var(--steel) 55%, var(--steel-lo));
 }
 

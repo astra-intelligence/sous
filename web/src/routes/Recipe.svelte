@@ -978,7 +978,7 @@
     width: 44px;
     height: 10px;
     margin-left: -22px;
-    border-radius: 0 0 3px 3px;
+    border-radius: 0 0 var(--radius) var(--radius);
     background: linear-gradient(var(--steel), var(--steel-lo));
   }
   .top {
@@ -1665,7 +1665,7 @@
   .handle span {
     width: 40px;
     height: 4px;
-    border-radius: 2px;
+    border-radius: calc(var(--radius) * 2 / 3);
     background: var(--perf);
   }
   .handle:hover span {

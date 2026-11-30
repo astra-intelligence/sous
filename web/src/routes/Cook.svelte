@@ -574,7 +574,7 @@
     width: 40px;
     height: 10px;
     margin-left: -20px;
-    border-radius: 0 0 3px 3px;
+    border-radius: 0 0 var(--radius) var(--radius);
     background: linear-gradient(var(--steel), var(--steel-lo));
   }
   /* Timers are a lane of the same hanging row, clipped to the rail. While

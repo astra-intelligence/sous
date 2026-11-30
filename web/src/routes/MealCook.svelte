@@ -515,7 +515,7 @@
     color: var(--ink);
   }
   .late-at {
-    color: var(--danger);
+    color: var(--late-ink);
   }
   .late-by {
     font-weight: 600;
@@ -667,7 +667,7 @@
     width: 40px;
     height: 10px;
     margin-left: -20px;
-    border-radius: 0 0 3px 3px;
+    border-radius: 0 0 var(--radius) var(--radius);
     background: linear-gradient(var(--steel), var(--steel-lo));
   }
   .c-head {
@@ -750,29 +750,30 @@
     color: var(--ink);
   }
   /* A ticket whose time is up turns solid red, like a finished timer; its
-     buttons turn to paper so Done still reads. */
+     buttons turn to paper so Done still reads. It is late, not broken, so
+     under a theme it takes the warning colour, not the alarm. */
   .card.over {
-    background: var(--alarm);
-    color: var(--on-alarm);
+    background: var(--late);
+    color: var(--on-late);
   }
   .card.over .live,
   .card.over .state,
   .card.over .meta,
   .card.over .hands,
   .card.over .open {
-    color: var(--on-alarm);
+    color: var(--on-late);
   }
   .card.over .perf {
-    border-top-color: var(--on-alarm);
+    border-top-color: var(--on-late);
   }
   .card.over .btn {
-    border-color: var(--on-alarm);
+    border-color: var(--on-late);
     background: transparent;
-    color: var(--on-alarm);
+    color: var(--on-late);
   }
   .card.over .btn.primary {
-    background: var(--on-alarm);
-    color: var(--alarm);
+    background: var(--on-late);
+    color: var(--late);
   }
   /* Its own line under the ticket: a max-width here would let it sit
      beside the ticket and squeeze it. */

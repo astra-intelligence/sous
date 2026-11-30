@@ -592,7 +592,7 @@
     width: 36px;
     height: 9px;
     margin-left: -18px;
-    border-radius: 0 0 3px 3px;
+    border-radius: 0 0 var(--radius) var(--radius);
     background: linear-gradient(var(--steel), var(--steel-lo));
   }
   .hang-head {
@@ -826,7 +826,7 @@
     font-size: 0.875rem;
     padding: 2px 4px;
     border: 1.5px solid var(--ink-3);
-    border-radius: 2px;
+    border-radius: calc(var(--radius) * 2 / 3);
     color: var(--ink-2);
   }
   .match.all {

@@ -439,7 +439,7 @@
     overflow-wrap: anywhere;
     background: var(--ticket-press);
     padding: 1px 4px;
-    border-radius: 2px;
+    border-radius: calc(var(--radius) * 2 / 3);
   }
   /* A set-up is copied as it stands, so it's set as code: the one place
      Sous uses a monospace. */

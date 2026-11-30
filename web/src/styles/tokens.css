@@ -40,10 +40,18 @@
   --on-primary-on-ink: var(--op-text, #fafbfc);
   --focus: var(--op-focus, #bb1c14); /* the focus ring, the caret, a field in use */
   --danger: var(--op-danger-ink, #bb1c14); /* an error's text and a bad field's edge */
-  /* Time's up: a finished timer, a step past its time. */
+  /* Time's up: a finished timer. */
   --alarm: var(--op-danger-plate, #bb1c14);
   --alarm-press: var(--themed-alarm-press, #981610);
   --on-alarm: var(--op-on-danger, #fafbfc);
+  /* Running late: a step past its time, the time a late meal now lands.
+     Routine, not broken, so under a theme it is the theme's warning rather
+     than its danger (Outpost §18); on its own Sous prints it in red, as a
+     finished timer. The theme promises no pair for --op-warn, so the text
+     is pulled toward ink and the fill is a wash of it under ink. */
+  --late-ink: var(--themed-late-ink, #bb1c14);
+  --late: var(--themed-late, #bb1c14);
+  --on-late: var(--op-text, #fafbfc);
   --scrim: var(--themed-scrim, rgb(20 24 28 / 0.4)); /* behind a sheet or the keys */
   --scrim-heavy: var(--themed-scrim-heavy, rgb(20 21 22 / 0.45)); /* behind Who's cooking */
 
@@ -67,6 +75,8 @@
   --themed-red-press: color-mix(in srgb, var(--op-accent) 80%, var(--op-text));
   --themed-red-wash: color-mix(in srgb, var(--op-focus) 28%, var(--op-bg));
   --themed-alarm-press: color-mix(in srgb, var(--op-danger-plate) 80%, #000);
+  --themed-late-ink: color-mix(in srgb, var(--op-warn) 60%, var(--op-text));
+  --themed-late: color-mix(in srgb, var(--op-warn) 30%, var(--themed-ticket));
   --themed-scrim: light-dark(color-mix(in srgb, var(--op-text) 40%, transparent), rgb(0 0 0 / 0.6));
   --themed-scrim-heavy: light-dark(color-mix(in srgb, var(--op-text) 45%, transparent), rgb(0 0 0 / 0.65));
 
