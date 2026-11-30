@@ -61,6 +61,13 @@ include breaking changes, and they're called out here.
   Drafting says what was wrong, and a background job counts that recipe
   failed.
 
+- A dish planned from its step graph is kept together on the day: what
+  one action makes is used by the next at once, to the minute, rather than
+  each action waiting for a gap in another dish's work and the dish
+  spreading over hours. When that can't fit near serving, the dish is done
+  earlier, still together, and the plan says when it'll be ready more than
+  half an hour early.
+
 ### Changed
 - Upgrading runs database migrations 4 and 5, which add the step graph,
   review and upgrade job tables. As

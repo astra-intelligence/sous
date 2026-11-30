@@ -1025,7 +1025,8 @@ is stored but progress. The scheduler (`internal/recipes/plan.go`):
 
 A task fits when the cooks' hands, each oven (one temperature within 25°F,
 including the preheat before it, and no more dishes than racks), the burners
-and each appliance have room, on a five-minute grid. Hands-on work tries the
+and each appliance have room, on a five-minute grid (a graph dish's actions
+excepted: see §16). Hands-on work tries the
 kitchen's day first. Limits the kitchen can't meet at all (no oven listed,
 an unknown appliance) are warned about and ignored. Warnings also cover
 guessed timings, cooked steps left waiting over 30 minutes, work that must
@@ -1367,7 +1368,17 @@ fridge isn't counted. The made-ahead part is every action that leads up to
 one with a hold, and the hold allowed is the shortest among them; the
 latest such action with a reheat gets the reheat task, which what came
 after it waits for. Day-of work is placed backwards once everything after
-it is placed (finishing before the first of those starts); made-ahead work
+it is placed (finishing before the first of those starts). A graph dish's
+day-of actions have no hold, so each is used at once, and the dish is kept
+together: each action is placed to finish just as the first action using
+it starts, at that exact minute (off the five-minute grid) when it fits,
+and the whole dish starts no more than 10 minutes earlier than it would
+with the kitchen to itself, so short waits can't add up. A dish that can't
+be kept together among the others is placed on its own first, the next
+time round, ending as late as keeps it together (up to four hours before
+it's served), and the others fit around it; it warns (`waits`) when it's
+then ready over 30 minutes early, and one that can't be kept together even
+so is planned action by action with a `waits` warning saying so. Made-ahead work
 forwards, each action from when what it waits for ends, finishing early
 enough for the longest run of work after it. Durations come from the graph
 as labelled; review doesn't ask about them (§16), so a plan from an

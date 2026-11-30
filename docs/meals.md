@@ -168,6 +168,12 @@ is past a draft:
   are planned around like the oven and burners.
 - Anything that leads up to something that keeps (a dressing that keeps two
   days) is made ahead.
+- Everything else is used as soon as it's made, so the dish is kept
+  together: each action follows the one before it straight away, to the
+  minute, rather than waiting for a gap in another dish's work. When the
+  kitchen is too busy for that close to serving, the dish is done earlier
+  and kept together, and the plan says if it'll be ready more than half an
+  hour early.
 
 A meal that plans some dishes from graphs says which it plans from their
 steps, and why: no graph, a draft, or a graph whose recipe's words have

@@ -1,6 +1,7 @@
 package recipes
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 )
@@ -284,4 +285,135 @@ func planGraph(g *RecipeGraph, r Recipe, k KitchenProfile) (use *RecipeGraph, wh
 		return nil, "its step graph has problems to fix"
 	}
 	return g, ""
+}
+
+// A dish planned from its graph is kept together on the day: an action
+// with no hold is used at once, so what uses it follows straight on, not
+// whenever the kitchen next has a moment. Waits that are each short add
+// up, so the whole dish is held to a stretch no longer than it takes with
+// the kitchen to itself, and a little slack.
+const (
+	dishSlack    = 10     // minutes a dish may spread beyond its own time
+	maxDishShift = 4 * 60 // how far before serving a dish is tried, kept together
+)
+
+// soloSpan is how long dish's day-of tasks take, from the first starting
+// to serving, with the kitchen to itself (its cooks, and nothing else in
+// the way). ok is false when even then it can't be placed.
+func (p *planner) soloSpan(chain []*ptask, deadline int) (span int, ok bool) {
+	saved := p.placed
+	p.placed = nil
+	for _, t := range chain {
+		if t.fixed {
+			p.placed = append(p.placed, t)
+		}
+	}
+	ok = p.backDish(chain, deadline, -1)
+	first := deadline
+	for _, t := range chain {
+		first = min(first, t.start)
+		if !t.fixed {
+			t.placed = false
+		}
+	}
+	p.placed = saved
+	return deadline - first, ok
+}
+
+// placeDish places a dish's day-of tasks together, around what's already
+// placed: as late as they fit, ending by deadline, all within window of
+// the end. It reports false, with nothing placed, when no end in the
+// maxDishShift before serving keeps it together.
+func (p *planner) placeDish(chain []*ptask, deadline, window int) bool {
+	for back := 0; back <= maxDishShift && !p.spent(); back += gridMin {
+		if p.backDish(chain, deadline-back, deadline-back-window) {
+			return true
+		}
+	}
+	return false
+}
+
+// backDish places a dish's day-of tasks backwards from anchor, each to
+// finish as the first of what uses it starts, or as soon before as it
+// fits, and none starting before from (when from >= 0). When one doesn't
+// fit it reports false, with what it placed taken off again.
+func (p *planner) backDish(chain []*ptask, anchor, from int) bool {
+	in := map[*ptask]bool{}
+	for _, t := range chain {
+		in[t] = true
+		delete(p.lf, t)
+	}
+	waiting := map[*ptask]int{}
+	for _, t := range chain {
+		for _, u := range t.succs {
+			if in[u] {
+				waiting[t]++
+			}
+		}
+	}
+	var ready, placed []*ptask
+	for _, t := range chain {
+		if waiting[t] == 0 {
+			ready = append(ready, t)
+			p.lf[t] = anchor
+		}
+	}
+	for len(ready) > 0 {
+		slices.SortStableFunc(ready, func(a, b *ptask) int {
+			if c := cmp.Compare(p.lf[b], p.lf[a]); c != 0 {
+				return c
+			}
+			return cmp.Compare(b.dur, a.dur)
+		})
+		t := ready[0]
+		ready = ready[1:]
+		if !t.placed {
+			st, oven, ok := p.findBack(t, p.lf[t], from)
+			if !ok {
+				for _, u := range placed {
+					p.unplace(u)
+				}
+				return false
+			}
+			p.put(t, st, oven)
+			placed = append(placed, t)
+		}
+		for _, u := range t.prevs {
+			if !in[u] {
+				continue
+			}
+			if lf, ok := p.lf[u]; !ok || t.start < lf {
+				p.lf[u] = t.start
+			}
+			if waiting[u]--; waiting[u] == 0 {
+				ready = append(ready, u)
+			}
+		}
+	}
+	return true
+}
+
+// findBack is where t would go to finish exactly at lf, off the
+// five-minute grid, so a one-minute action takes a minute; or else the
+// latest grid slot before that it fits, starting no earlier than from
+// (when from >= 0), now, or the end of what it waits for.
+func (p *planner) findBack(t *ptask, lf, from int) (s, oven int, ok bool) {
+	low := after(t, p.floor)
+	if from >= 0 {
+		low = max(low, from)
+	}
+	for _, day := range p.dayPasses(t) {
+		s = lf - t.dur
+		for first := true; s >= low && !p.spent(); first = false {
+			if oven, ok := p.fits(t, s, day); ok {
+				return s, oven, true
+			}
+			if first && mod(s, gridMin) != 0 {
+				s -= mod(s, gridMin)
+			} else {
+				s -= gridMin
+			}
+		}
+	}
+	return 0, -1, false
 }

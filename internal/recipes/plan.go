@@ -948,57 +948,64 @@ func (p *planner) pass(tasks []*ptask, dayOf, ahead [][]*ptask, deadlines []int,
 		p.placeFrom(t, after(t, floor))
 	}
 
-	// Day-of work of the others, backwards from each dish's serving time:
-	// a task is placed once everything after it is, finishing before the
-	// first of them starts.
-	var ready []*ptask
-	waiting := map[*ptask]int{} // its day-of successors not yet placed
+	// Day-of work of the others, backwards from each dish's serving time
+	// (see dayOfBack). A dish planned from its graph is kept together (see
+	// dishSlack). One that can't be among the rest is placed on its own
+	// first, the next time round, and the rest fit around it; one that
+	// can't be kept together even then is planned task by task.
+	window := map[int]int{}
 	for i, chain := range dayOf {
-		if trouble[i] {
+		if trouble[i] || p.graph(i) == nil || len(chain) == 0 {
 			continue
 		}
-		in := map[*ptask]bool{}
-		for _, t := range chain {
-			in[t] = true
-		}
-		for _, t := range chain {
-			for _, u := range t.succs {
-				if in[u] {
-					waiting[t]++
-				}
-			}
-		}
-		for _, t := range chain {
-			if waiting[t] == 0 {
-				ready = append(ready, t)
-				p.lf[t] = deadlines[i]
-			}
+		if span, ok := p.soloSpan(chain, deadlines[i]); ok {
+			window[i] = span + dishSlack
 		}
 	}
-	for len(ready) > 0 {
-		// The task that must finish latest goes next; on a tie, the longer.
-		slices.SortStableFunc(ready, func(a, b *ptask) int {
-			if c := cmp.Compare(p.lf[b], p.lf[a]); c != 0 {
-				return c
-			}
-			return cmp.Compare(b.dur, a.dur)
-		})
-		t := ready[0]
-		ready = ready[1:]
-		if !t.placed {
-			p.placeBack(t, p.lf[t])
-		}
-		for _, u := range t.prevs {
-			if u.makeAhead {
+	mark, warnMark, warned := len(p.placed), len(p.warnings), maps.Clone(p.warned)
+	var first, spread []int
+	for {
+		skip := slices.Clone(trouble)
+		for _, i := range first {
+			if _, ok := window[i]; !ok {
 				continue
 			}
-			if lf, ok := p.lf[u]; !ok || t.start < lf {
-				p.lf[u] = t.start
-			}
-			if waiting[u]--; waiting[u] == 0 {
-				ready = append(ready, u)
+			if p.placeDish(dayOf[i], deadlines[i], window[i]) {
+				skip[i] = true
+			} else {
+				delete(window, i)
+				spread = append(spread, i)
 			}
 		}
+		failed := p.dayOfBack(dayOf, skip, deadlines, window)
+		if len(failed) == 0 {
+			break
+		}
+		slices.SortStableFunc(failed, func(a, b int) int { return cmp.Compare(window[a], window[b]) })
+		first = append(first, failed...)
+		for _, t := range p.placed[mark:] {
+			t.placed = false
+		}
+		p.placed, p.warnings, p.warned = p.placed[:mark], p.warnings[:warnMark], maps.Clone(warned)
+	}
+	for i := range dayOf {
+		if _, ok := window[i]; !ok || trouble[i] {
+			continue
+		}
+		end := 0
+		for _, t := range dayOf[i] {
+			end = max(end, t.end)
+		}
+		if early := deadlines[i] - end; early > waitWarnMin {
+			last := dayOf[i][len(dayOf[i])-1]
+			p.warn("waits", fmt.Sprintf("%s would be ready %s before it's served, since the kitchen is busy just before.",
+				p.title(last), humanMinutes(early)), last, "")
+		}
+	}
+	for _, i := range spread {
+		last := dayOf[i][len(dayOf[i])-1]
+		p.warn("waits", fmt.Sprintf("%s can't be kept together: the kitchen is too busy, so its actions are spread out with waits between them.",
+			p.title(last)), last, "")
 	}
 
 	// Make-ahead chains of the others, forwards from the prep window, each
@@ -1058,6 +1065,82 @@ func (p *planner) pass(tasks []*ptask, dayOf, ahead [][]*ptask, deadlines []int,
 				p.title(hold)), hold, "")
 		}
 	}
+}
+
+// dayOfBack places the day-of work of dishes not skipped, backwards: a
+// task is placed once everything after it is, finishing before the first
+// of them starts, the task that must finish latest first. A dish with a
+// window starts no earlier than that before it's served; when it can't,
+// what it had placed is taken off again and the rest go on without it.
+// It returns those dishes.
+func (p *planner) dayOfBack(dayOf [][]*ptask, skip []bool, deadlines []int, window map[int]int) []int {
+	var ready []*ptask
+	waiting := map[*ptask]int{} // its day-of successors not yet placed
+	clear(p.lf)
+	for i, chain := range dayOf {
+		if skip[i] {
+			continue
+		}
+		in := map[*ptask]bool{}
+		for _, t := range chain {
+			in[t] = true
+		}
+		for _, t := range chain {
+			for _, u := range t.succs {
+				if in[u] {
+					waiting[t]++
+				}
+			}
+		}
+		for _, t := range chain {
+			if waiting[t] == 0 {
+				ready = append(ready, t)
+				p.lf[t] = deadlines[i]
+			}
+		}
+	}
+	var failed []int
+	for len(ready) > 0 {
+		// The task that must finish latest goes next; on a tie, the longer.
+		slices.SortStableFunc(ready, func(a, b *ptask) int {
+			if c := cmp.Compare(p.lf[b], p.lf[a]); c != 0 {
+				return c
+			}
+			return cmp.Compare(b.dur, a.dur)
+		})
+		t := ready[0]
+		ready = ready[1:]
+		w, together := window[t.item]
+		switch {
+		case t.placed || slices.Contains(failed, t.item):
+		case together:
+			s, oven, ok := p.findBack(t, p.lf[t], deadlines[t.item]-w)
+			if !ok {
+				failed = append(failed, t.item)
+				for _, u := range dayOf[t.item] {
+					if u.placed && !u.fixed {
+						p.unplace(u)
+					}
+				}
+				break
+			}
+			p.put(t, s, oven)
+		default:
+			p.placeBack(t, p.lf[t])
+		}
+		for _, u := range t.prevs {
+			if u.makeAhead {
+				continue
+			}
+			if lf, ok := p.lf[u]; !ok || t.start < lf {
+				p.lf[u] = t.start
+			}
+			if waiting[u]--; waiting[u] == 0 {
+				ready = append(ready, u)
+			}
+		}
+	}
+	return failed
 }
 
 // placeFrom puts t at the earliest time from ef that it fits, at any hour.
