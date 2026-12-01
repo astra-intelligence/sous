@@ -376,8 +376,9 @@ parsed fields alongside. The basics parser handles integers, decimals,
 fractions and unicode fractions (`¼`), ranges (`2 to 4`, `2–4`), common US and
 metric units with abbreviations, and a trailing comma clause as `note`. When it
 can't parse a line, `item` is the whole line and the other fields are null.
-That is still a valid ingredient, just one that can't be scaled. Scaling and
-conversion themselves are a feature spec.
+That is still a valid ingredient, just one that can't be scaled. Scaling is
+done in the web UI (`web/src/lib/scale.js`), on the parsed fields, and never
+saved; unit conversion is a feature spec.
 
 ### Per person
 
@@ -630,7 +631,8 @@ Each builds on the model and API above without changing what this spec defines.
 - **Web UI and offline:** the installable PWA and offline reading of the whole
   library are built; the offline shopping list with sync remains for later.
 - **Cook mode:** step view, wake lock, ingredient check-offs, step timers.
-- **Scaling and units:** servings-based scaling, US ↔ metric conversion.
+- **Scaling and units:** servings-based scaling is built (in the web UI);
+  US ↔ metric conversion remains.
 - **Meal plan and shopping list:** a weekly plan, and a combined, de-duplicated
   list grouped by aisle. (Planning one meal of several recipes in time is
   built: §15.)
