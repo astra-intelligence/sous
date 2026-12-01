@@ -7,14 +7,16 @@ include breaking changes, and they're called out here.
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-12-01
-
 ### Added
 - A recipe without a step graph offers **Draft a step graph** when Sous
   has a graph model (under Outpost, the LLM Outpost gives it). A dialog
   drafts the recipe, says how many actions it found and how many to check,
   and **Review it** opens the graph to confirm or correct them. A draft
   that fails lists what was wrong, to try again.
+
+## [0.9.0] - 2026-12-01
+
+### Added
 - Units convert temperatures in the method and notes too: with Metric or
   US chosen, "Preheat the oven to 350°F" reads 180°C, on the recipe page
   and in Cook mode. Oven heats round as dials are marked (350°F is 180°C,
