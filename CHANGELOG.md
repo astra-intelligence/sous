@@ -8,6 +8,17 @@ include breaking changes, and they're called out here.
 ## [Unreleased]
 
 ### Added
+- US ↔ metric: choose Units beside the ingredients (As written, Metric or
+  US, or the `U` key), and the amounts convert, scaled or not. Metric
+  weighs in grams and measures cups in millilitres, keeping teaspoons and
+  tablespoons under a quarter cup; US goes to ounces, pounds, spoons and
+  cups. Where a line already gives the other measure ("1 cup flour,
+  125 g"), the recipe's own figure is used. The choice is kept on each
+  device, and Cook mode follows it. Volumes don't become weights (a cup of
+  butter is millilitres, not grams). Ounces are read as weight, since
+  that's how Sous reads "oz"; write "fl oz" for a liquid to convert it to
+  millilitres. The method's wording, oven temperatures included, stays as
+  written.
 - Step graphs: a finer description of a recipe's method, as single actions
   joined by what they make and use, each with a time range, how much of the
   cook it needs (all of them, the odd check, or none), what it occupies and
@@ -69,6 +80,7 @@ include breaking changes, and they're called out here.
   half an hour early.
 
 ### Changed
+- Metric amounts print as decimals (1.5 kg, not 1½ kg).
 - Upgrading runs database migrations 4 and 5, which add the step graph,
   review and upgrade job tables. As
   with any migration, take a backup first; an older Sous will refuse to open
@@ -79,6 +91,9 @@ include breaking changes, and they're called out here.
   isn't a plain http(s) URL.
 
 ### Fixed
+- Scaling no longer gets a line like "1 cup plus 2 tablespoons sugar"
+  wrong: Sous reads only its first amount, so the line now stays as
+  written and is marked "not scaled".
 - Scrolling to something (a link's target, the next question in a review)
   stops clear of the sticky header and a page's sticky foot, rather than
   under them.

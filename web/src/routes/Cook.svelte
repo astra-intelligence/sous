@@ -5,7 +5,7 @@
   import { session, toast } from '../lib/session.svelte.js';
   import { getRecipe } from '../lib/library.js';
   import { amount, duration } from '../lib/format.js';
-  import { scaleRow, unscalable, savedFactor, times } from '../lib/scale.js';
+  import { scaleRow, flag, savedFactor, savedSystem, times } from '../lib/scale.js';
   import { timers, findDurations, startTimer, remaining, togglePause, dismiss, restore, counting, clearAll, clock } from '../lib/timers.svelte.js';
   import Markdown from '../components/Markdown.svelte';
   import { plainText } from '../lib/markdown.js';
@@ -14,7 +14,13 @@
   // The scale set on the recipe page, for this tab.
   const factor = savedFactor(id);
   const scaled = Math.abs(factor - 1) > 1e-9;
-  const scaleSaid = (r) => (r.servings ? `Scaled to serve ${Math.round(r.servings * factor * 100) / 100}` : `Scaled ${times(factor)}`);
+  const system = savedSystem();
+  const UNITS = { metric: 'in metric', us: 'in US units' };
+  const scaleSaid = (r) => {
+    const by = scaled ? (r.servings ? `Scaled to serve ${Math.round(r.servings * factor * 100) / 100}` : `Scaled ${times(factor)}`) : '';
+    const units = UNITS[system];
+    return by && units ? `${by}, ${units}` : by || `Amounts ${units}`;
+  };
   let recipe = $state(null);
   let error = $state(null);
   let awake = $state(false);
@@ -267,18 +273,18 @@
     <div class="body">
       <a class="skip-step" href="#step" onclick={toStep}>Skip to the step</a>
       <aside class="ingredients sheet" id="cook-ingredients" class:open={sheet} aria-label="Ingredients">
-        <div class="ing-head"><h2 class="label">Ingredients</h2><span class="label">{checked.length} of {checked.length + left} gathered</span>{#if scaled}<span class="label scaled-to">{scaleSaid(recipe)}</span>{/if}<button class="btn sheet-done" onclick={() => setSheet(false)}>Done</button></div>
+        <div class="ing-head"><h2 class="label">Ingredients</h2><span class="label">{checked.length} of {checked.length + left} gathered</span>{#if scaled || system !== 'written'}<span class="label scaled-to">{scaleSaid(recipe)}</span>{/if}<button class="btn sheet-done" onclick={() => setSheet(false)}>Done</button></div>
         {#each groups as g}
           {#if g.section}<h3>{g.section}</h3>{/if}
           <ul>
             {#each g.rows as { row, index }}
               {#if row.item}
-                {@const s = scaleRow(row, factor)}
+                {@const s = scaleRow(row, factor, system)}
                 <li>
                   <button class="ing" class:got={checked.includes(index)} aria-pressed={checked.includes(index)} onclick={() => toggleIngredient(index)}>
                     <span class="box" aria-hidden="true">{#if checked.includes(index)}<Check size={18} strokeWidth={3} />{/if}</span>
                     <span class="amt fig">{amount(s)}</span>
-                    <span>{row.item}{#if s.note}<span class="note">, {s.note}</span>{/if}{#if scaled && unscalable(row)}<span class="note">, not scaled</span>{/if}</span>
+                    <span>{row.item}{#if s.note}<span class="note">, {s.note}</span>{/if}{#if flag(row, factor, system)}<span class="note">, {flag(row, factor, system)}</span>{/if}</span>
                   </button>
                 </li>
               {/if}

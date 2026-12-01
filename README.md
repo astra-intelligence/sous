@@ -22,7 +22,7 @@ it keeps lives in one folder you can back up.
 - **Scale a recipe.** Set how many it serves (or ×½ to ×4 when it doesn't
   say), and the ingredients follow, rounded to amounts you can measure:
   6 tsp becomes 2 tbsp, a third of a carrot becomes a half. Cook mode uses
-  the same amounts.
+  the same amounts. Read any recipe in metric or US units, too.
 - **Cook mode.** One step at a time in large type, with ingredients to tick
   off, timers that start from the step's own wording, and the screen kept on.
 - **Holiday meals.** Plan several recipes for one sitting. Sous lays every

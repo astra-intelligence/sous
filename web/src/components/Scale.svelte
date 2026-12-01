@@ -2,10 +2,12 @@
   // Scale a recipe's ingredients: by servings when the recipe says how many
   // it serves, by multiples (×½ to ×4) when it doesn't. The figure is the
   // servings, or the multiple; − and + step it, and As written puts it back.
+  // Under it, the units the amounts read in: the recipe's own, metric or US.
   import { Minus, Plus } from '@lucide/svelte';
-  import { steps, stepAt, times } from '../lib/scale.js';
+  import { steps, stepAt, times, SYSTEMS } from '../lib/scale.js';
 
-  let { servings = null, factor = $bindable(1) } = $props();
+  let { servings = null, factor = $bindable(1), system = $bindable('written') } = $props();
+  const NAMES = { written: 'As written', metric: 'Metric', us: 'US' };
 
   const list = $derived(steps(servings));
   const at = $derived(stepAt(list, factor));
@@ -24,6 +26,12 @@
   <output class="fig" class:scaled aria-live="polite"><span aria-hidden="true">{fig}</span><span class="visually-hidden">{label === 'Serves' ? 'Serves ' : 'Amounts '}{said}</span></output>
   <button class="btn step" aria-label="More" title="More (+)" aria-keyshortcuts="+" disabled={at === list.length - 1} onclick={() => move(1)}><Plus size={18} strokeWidth={2.5} aria-hidden="true" /></button>
   {#if scaled}<button class="reset" onclick={() => (factor = 1)}>As written<span class="visually-hidden">{servings ? `, serves ${servings}` : ''}</span></button>{/if}
+</div>
+<div class="scale units" role="group" aria-label="Units" title="Units (U)">
+  <span class="label" aria-hidden="true">Units</span>
+  {#each SYSTEMS as s}
+    <button class="sys" aria-pressed={system === s} onclick={() => (system = s)}>{NAMES[s]}</button>
+  {/each}
 </div>
 
 <style>
@@ -54,6 +62,26 @@
   /* Scaled, the figure is live: the amounts below aren't the recipe's. */
   output.scaled {
     color: var(--red);
+  }
+  .sys {
+    min-height: 44px;
+    padding: 0 var(--space-2);
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  /* The chosen system is selected, so it takes the second ink. */
+  .sys[aria-pressed='true'] {
+    color: var(--red);
+    border-bottom-color: var(--red);
+  }
+  @media (hover: hover) {
+    .sys:hover {
+      color: var(--red);
+    }
   }
   .reset {
     margin-left: auto;

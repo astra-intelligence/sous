@@ -10,7 +10,7 @@
   import Plate from '../components/Plate.svelte';
   import Facts from '../components/Facts.svelte';
   import Scale from '../components/Scale.svelte';
-  import { scaleRow, unscalable, savedFactor, saveFactor, steps, stepAt } from '../lib/scale.js';
+  import { scaleRow, flag, savedFactor, saveFactor, steps, stepAt, savedSystem, saveSystem, SYSTEMS } from '../lib/scale.js';
   import Markdown from '../components/Markdown.svelte';
   import { scrollQuietly } from '../lib/stick.js';
   import { labelledFigures } from '../lib/markdown.js';
@@ -31,6 +31,9 @@
   let factor = $state(savedFactor(id));
   $effect(() => saveFactor(id, factor));
   const scaled = $derived(Math.abs(factor - 1) > 1e-9);
+  // The units the amounts read in: this device's preference, kept.
+  let system = $state(savedSystem());
+  $effect(() => saveSystem(system));
   function stepScale(by) {
     const list = steps(recipe.servings);
     const at = stepAt(list, factor);
@@ -555,6 +558,7 @@
     }
     asWritten;
     factor;
+    system;
     colCookShown;
     measureBelow();
     const ro = new ResizeObserver(measureBelow);
@@ -679,6 +683,7 @@
     ['W', 'Want to cook, or not'],
     ['A', 'Show the ingredients as written, or tidied'],
     ['− +', 'Scale the ingredients down or up'],
+    ['U', 'Units: as written, metric or US'],
     ...(tabbed ? [['I', 'The Ingredients tab'], ['M', 'The Method tab']] : []),
     ['?', 'This list'],
   ]);
@@ -691,6 +696,7 @@
     else if (k === 'e') go(`/r/${id}/edit`);
     else if ((k === 'f' || k === 'w') && !isOffline()) toggle(k === 'f' ? 'favorite' : 'want_to_cook', true);
     else if (k === 'a') asWritten = !asWritten;
+    else if (k === 'u') system = SYSTEMS[(SYSTEMS.indexOf(system) + 1) % SYSTEMS.length];
     else if (e.key === '-' || e.key === '_') stepScale(-1);
     else if (e.key === '+' || e.key === '=') stepScale(1);
     else if (tabbed && (k === 'i' || k === 'm')) show(k === 'i' ? 'ingredients' : 'method', true);
@@ -928,8 +934,8 @@
 </dialog>
 
 {#snippet ingredientList()}
-  <Scale servings={recipe.servings} bind:factor />
-  {#if scaled}<p class="scale-note">{asWritten ? 'As written shows the recipe’s own amounts; Show tidied shows them scaled.' : 'Amounts in the method are as written.'}</p>{/if}
+  <Scale servings={recipe.servings} bind:factor bind:system />
+  {#if scaled || system !== 'written'}<p class="scale-note">{asWritten ? `As written shows the recipe’s own amounts; Show tidied shows them ${scaled ? 'scaled' : 'converted'}.` : 'Amounts and temperatures in the method are as written.'}</p>{/if}
   {#each groups(recipe.ingredients) as g}
     <!-- A group in a block of its own, so its heading sticks only while its
          rows are passing under it. -->
@@ -940,10 +946,10 @@
         {#if asWritten}
           <li class="raw">{i.raw}</li>
         {:else}
-          {@const s = scaleRow(i, factor)}
+          {@const s = scaleRow(i, factor, system)}
           <li>
             <span class="amt fig">{amount(s)}</span>
-            <span class="item">{i.item}{#if s.note}<span class="note">, {s.note}</span>{/if}{#if scaled && unscalable(i)}<span class="unscaled">, not scaled</span>{/if}</span>
+            <span class="item">{i.item}{#if s.note}<span class="note">, {s.note}</span>{/if}{#if flag(i, factor, system)}<span class="unscaled">, {flag(i, factor, system)}</span>{/if}</span>
           </li>
         {/if}
       {/each}
