@@ -106,6 +106,13 @@ that doesn't answer within 10 minutes fails that recipe.
 | `SOUS_DECISION_MODEL` | `laya` | |
 | `SOUS_AUTO_VERIFY` | `false` | `true` saves an upgrade that's sure of everything as verified, without review |
 
+With a graph model, a recipe without a step graph shows **Draft a step
+graph** at the foot of its method. It drafts that one recipe while you wait
+(a minute or two; you can close it and Sous says when it's done), then
+**Review it** opens the graph to confirm or correct what Sous wasn't sure
+of. A draft with mistakes isn't saved; the dialog lists them, and trying
+again, or a stronger model, often does better.
+
 **Under Outpost** none of this is needed: Sous uses the models you've chosen
 for the whole installation (`outpost ai`), the System 1 model to label and,
 if Outpost gives Sous the LLM, the LLM to draft graphs by itself in the

@@ -1,6 +1,6 @@
 <script>
   import { tick } from 'svelte';
-  import { ArrowLeft, Heart, Bookmark, Pencil, ExternalLink, ChevronUp, ArrowDown, ArrowUp } from '@lucide/svelte';
+  import { ArrowLeft, Heart, Bookmark, Pencil, ExternalLink, ChevronUp, ArrowDown, ArrowUp, Network } from '@lucide/svelte';
   import { link, go } from '../lib/router.svelte.js';
   import { api } from '../lib/api.js';
   import { session, asPerson, patchSummary, toast, refreshIndex } from '../lib/session.svelte.js';
@@ -13,6 +13,7 @@
   import { convertTemps } from '../lib/temps.js';
   import { scaleRow, flag, savedFactor, saveFactor, steps, stepAt, savedSystem, saveSystem, SYSTEMS } from '../lib/scale.js';
   import Markdown from '../components/Markdown.svelte';
+  import DraftGraph from '../components/DraftGraph.svelte';
   import { scrollQuietly } from '../lib/stick.js';
   import { labelledFigures } from '../lib/markdown.js';
 
@@ -21,9 +22,20 @@
   // The recipe's step graph, if it has one: fetched quietly, so a recipe
   // read offline or without a graph shows nothing extra.
   let graph = $state(null);
+  // Without one, whether Sous can draft it itself: then the page offers to.
+  let canDraft = $state(false);
+  let drafter = $state(null);
   $effect(() => {
+    canDraft = false;
     if (!recipe?.id || recipe.deleted_at || isOffline()) return;
-    api.recipeGraph(recipe.id).then((v) => (graph = v), () => (graph = null));
+    api.recipeGraph(recipe.id).then(
+      (v) => (graph = v),
+      (err) => {
+        graph = null;
+        if (err.status === 404 && recipe.steps?.length)
+          api.graphs().then((o) => (canDraft = !!o.upgrades?.graph_model), () => (canDraft = false));
+      },
+    );
   });
   let error = $state(null);
   let asWritten = $state(false);
@@ -884,7 +896,10 @@
 
         {#if graph}
           <a class="graph-line" href="/r/{recipe.id}/graph" use:link>Step graph · {graph.graph.status === 'verified' ? 'verified' : graph.graph.status === 'stale' ? 'the words have changed' : graph.review_count ? 'actions to check' : 'ready to accept'}</a>
+        {:else if canDraft && !recipe.deleted_at}
+          <button class="graph-line draft-graph" aria-haspopup="dialog" onclick={() => drafter?.show()}><Network size={16} aria-hidden="true" />Draft a step graph</button>
         {/if}
+        {#if canDraft}<DraftGraph bind:this={drafter} {recipe} onsaved={(v) => (graph = v)} />{/if}
         <p class="colophon">
           {#if recipe.created_by === '_sous'}A sample recipe that came with Sous{:else}Added by {person(recipe.created_by)} {ago(recipe.created_at)}{/if}{#if recipe.updated_at !== recipe.created_at}, last edited by {person(recipe.updated_by)} {ago(recipe.updated_at)}{/if}.
         </p>
@@ -1820,11 +1835,25 @@
   }
   .graph-line {
     display: inline-flex;
+    gap: var(--space-2);
     align-items: center;
     min-height: 44px;
     margin-top: var(--space-4);
     color: var(--ink-2);
     font-size: var(--ui);
+  }
+  .draft-graph {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--ui);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .draft-graph:hover {
+    color: var(--ink);
   }
   .colophon {
     margin-top: var(--space-7);

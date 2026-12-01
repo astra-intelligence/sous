@@ -92,7 +92,8 @@ decision model on your own machine (see
   recipe that has one.
 - If Sous has a graph model of its own, `upgrade_recipe` does the drafting
   too, and `upgrade_recipes` queues many to run in the background
-  (`get_upgrade_job`, `cancel_upgrade_job`).
+  (`get_upgrade_job`, `cancel_upgrade_job`). The recipe page's **Draft a
+  step graph** does one recipe the same way.
 - `list_review_items` lists what the models weren't sure of, most
   consequential first, each with the words, the value, how sure the model
   was and the other answers it weighed. `resolve_review_items` confirms or

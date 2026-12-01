@@ -7,6 +7,13 @@ include breaking changes, and they're called out here.
 
 ## [Unreleased]
 
+### Added
+- A recipe without a step graph offers **Draft a step graph** when Sous
+  has a graph model (under Outpost, the LLM Outpost gives it). A dialog
+  drafts the recipe, says how many actions it found and how many to check,
+  and **Review it** opens the graph to confirm or correct them. A draft
+  that fails lists what was wrong, to try again.
+
 ## [0.9.0] - 2026-12-01
 
 ### Added
