@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scaleRow, round, unscalable, steps, stepAt, times } from '../src/lib/scale.js';
+import { scaleRow, round, unscalable, flag, steps, stepAt, times } from '../src/lib/scale.js';
 import { amount } from '../src/lib/format.js';
 
 const row = (quantity, unit, quantity_max = null) => ({ raw: '', item: 'x', quantity, quantity_max, unit });
@@ -135,4 +135,33 @@ test('an amount that runs on into its item is left as written, and flagged', () 
   assert.equal(scaleRow(sugar, 2), sugar);
   assert.equal(scaleRow(sugar, 1, 'metric'), sugar);
   assert.equal(unscalable(sugar), true);
+});
+
+test('US: weights under an ounce stay in grams', () => {
+  assert.equal(reads(2, 'g', 'us'), '2 g');
+  assert.equal(reads(10, 'g', 'us'), '10 g');
+  assert.equal(reads(30, 'g', 'us'), '1 oz');
+});
+
+test('the larger unit is chosen after rounding, not before', () => {
+  assert.equal(reads(2.2, 'lb', 'metric'), '1 kg'); // 998 g reads as 1000 g
+  assert.equal(reads(450, 'g', 'us'), '1 lb'); // 15.9 oz reads as 16 oz
+});
+
+test('ounces are weight; fluid ounces are volume', () => {
+  assert.equal(reads(8, 'oz', 'metric'), '225 g');
+  assert.equal(reads(8, 'fl oz', 'metric'), '235 ml');
+});
+
+test('a range from nothing converts rather than using the note', () => {
+  assert.equal(reads(0, 'cup', 'metric', 1, { quantity_max: 1, note: '125 g' }), '0–235 ml');
+});
+
+test('only a line worded in the other system is flagged as not converted', () => {
+  const tins = { raw: '2-3 x 400g tins tomatoes', item: '2-3 x 400g tins tomatoes', quantity: null };
+  assert.equal(flag(tins, 1, 'metric'), null);
+  assert.equal(flag(tins, 1, 'us'), 'not converted');
+  assert.equal(flag(tins, 2, 'metric'), 'not scaled');
+  assert.equal(flag(tins, 1, 'written'), null);
+  assert.equal(flag({ raw: '2 eggs', item: 'eggs', quantity: 2 }, 2, 'metric'), null);
 });

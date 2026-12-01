@@ -27,10 +27,10 @@
   <button class="btn step" aria-label="More" title="More (+)" aria-keyshortcuts="+" disabled={at === list.length - 1} onclick={() => move(1)}><Plus size={18} strokeWidth={2.5} aria-hidden="true" /></button>
   {#if scaled}<button class="reset" onclick={() => (factor = 1)}>As written<span class="visually-hidden">{servings ? `, serves ${servings}` : ''}</span></button>{/if}
 </div>
-<div class="scale units" role="radiogroup" aria-label="Units" title="Units (U)">
+<div class="scale units" role="group" aria-label="Units" title="Units (U)">
   <span class="label" aria-hidden="true">Units</span>
   {#each SYSTEMS as s}
-    <button class="sys" role="radio" aria-checked={system === s} onclick={() => (system = s)}>{NAMES[s]}</button>
+    <button class="sys" aria-pressed={system === s} onclick={() => (system = s)}>{NAMES[s]}</button>
   {/each}
 </div>
 
@@ -74,7 +74,7 @@
     color: var(--ink-2);
   }
   /* The chosen system is selected, so it takes the second ink. */
-  .sys[aria-checked='true'] {
+  .sys[aria-pressed='true'] {
     color: var(--red);
     border-bottom-color: var(--red);
   }

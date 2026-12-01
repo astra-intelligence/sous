@@ -10,7 +10,7 @@
   import Plate from '../components/Plate.svelte';
   import Facts from '../components/Facts.svelte';
   import Scale from '../components/Scale.svelte';
-  import { scaleRow, unscalable, savedFactor, saveFactor, steps, stepAt, savedSystem, saveSystem, SYSTEMS } from '../lib/scale.js';
+  import { scaleRow, flag, savedFactor, saveFactor, steps, stepAt, savedSystem, saveSystem, SYSTEMS } from '../lib/scale.js';
   import Markdown from '../components/Markdown.svelte';
   import { scrollQuietly } from '../lib/stick.js';
   import { labelledFigures } from '../lib/markdown.js';
@@ -939,7 +939,7 @@
           {@const s = scaleRow(i, factor, system)}
           <li>
             <span class="amt fig">{amount(s)}</span>
-            <span class="item">{i.item}{#if s.note}<span class="note">, {s.note}</span>{/if}{#if (scaled || system !== 'written') && unscalable(i)}<span class="unscaled">, {scaled ? 'not scaled' : 'not converted'}</span>{/if}</span>
+            <span class="item">{i.item}{#if s.note}<span class="note">, {s.note}</span>{/if}{#if flag(i, factor, system)}<span class="unscaled">, {flag(i, factor, system)}</span>{/if}</span>
           </li>
         {/if}
       {/each}

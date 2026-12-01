@@ -15,8 +15,10 @@ include breaking changes, and they're called out here.
   cups. Where a line already gives the other measure ("1 cup flour,
   125 g"), the recipe's own figure is used. The choice is kept on each
   device, and Cook mode follows it. Volumes don't become weights (a cup of
-  butter is millilitres, not grams), and the method's wording, oven
-  temperatures included, stays as written.
+  butter is millilitres, not grams). Ounces are read as weight, since
+  that's how Sous reads "oz"; write "fl oz" for a liquid to convert it to
+  millilitres. The method's wording, oven temperatures included, stays as
+  written.
 
 ### Changed
 - Metric amounts print as decimals (1.5 kg, not 1½ kg).

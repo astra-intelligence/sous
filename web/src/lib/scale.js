@@ -38,6 +38,7 @@ const step = (n, by, least) => Math.max(least, Math.round(n / by) * by);
  *  kilograms and litres to two places, whole things to halves, pounds to
  *  quarters, ounces to halves, spoons and cups to a measurable part. */
 export function round(n, unit) {
+  if (n <= 0) return 0; // the floors below keep a little from vanishing, not nothing from appearing
   if (COUNTED.has(unit)) return n >= 3 ? Math.round(n) : step(n, 0.5, 0.5);
   if (QUARTERED.has(unit)) return n >= 10 ? Math.round(n) : step(n, 0.25, 0.25);
   if (unit === 'oz') return n >= 10 ? Math.round(n) : step(n, 0.5, 0.5);
@@ -105,7 +106,8 @@ function bySpoon(tsp, maxTsp) {
 
 /** A metric amount in the larger unit from a thousand up. */
 function metric(n, maxN, small, big) {
-  const unit = n >= 1000 ? big : small;
+  // Rounded first, so 998 g, which reads as 1000 g, goes to 1 kg.
+  const unit = round(n, small) >= 1000 ? big : small;
   const by = unit === big ? 1000 : 1;
   return { q: round(n / by, unit), max: maxN == null ? null : round(maxN / by, unit), unit };
 }
@@ -124,7 +126,10 @@ function convert(q, max, unit, system) {
   if (unit in G) {
     const oz = (q * G[unit]) / G.oz;
     const maxOz = max == null ? null : (max * G[unit]) / G.oz;
-    if (oz >= 16) return { q: round(oz / 16, 'lb'), max: maxOz == null ? null : round(maxOz / 16, 'lb'), unit: 'lb' };
+    // Under an ounce (yeast, salt, spices), half ounces are too coarse to
+    // measure by (10 g would read as ½ oz, 14 g), so it stays in grams.
+    if (oz < 1) return metric(q * G[unit], max == null ? null : max * G[unit], 'g', 'kg');
+    if (round(oz, 'oz') >= 16) return { q: round(oz / 16, 'lb'), max: maxOz == null ? null : round(maxOz / 16, 'lb'), unit: 'lb' };
     return { q: round(oz, 'oz'), max: maxOz == null ? null : round(maxOz, 'oz'), unit: 'oz' };
   }
   return bySpoon((q * ML[unit]) / ML.tsp, max == null ? null : (max * ML[unit]) / ML.tsp);
@@ -144,7 +149,9 @@ export function scaleRow(row, factor, system = 'written') {
   const max = row.quantity_max == null ? null : row.quantity_max * factor;
   let s;
   let note = scaleNote(row.note, factor);
-  const given = to ? noteAmount(row.note, system) : null;
+  // A range from nothing ("0 to 2 cups") has no ratio to carry the note's
+  // figure by, so it converts instead.
+  const given = to && q > 0 ? noteAmount(row.note, system) : null;
   if (given) {
     // The note's amount is already in system; only its size is settled.
     const u = given.unit;
@@ -193,6 +200,22 @@ export function scaleNote(note, factor) {
  *  flagged, since it stays at the original amount. */
 export function unscalable(row) {
   return partial(row) || (row.quantity == null && /^\s*[\d¼½¾⅐-⅞]/.test(row.item || row.raw || ''));
+}
+
+const US_WORDS = /\b(cups?|c\.|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|pints?|quarts?|qt|pt)\b/i;
+const METRIC_WORDS = /\d\s*(g|kg|ml|l)\b|\b(grams?|kilograms?|millilit(?:re|er)s?|lit(?:re|er)s?)\b/i;
+
+/** What to say beside a row Sous can't scale or convert: 'not scaled' when
+ *  the recipe is scaled, 'not converted' when only the units changed and
+ *  the line's own wording is in the other system ("2 cups stock, warm" is
+ *  worth saying; "2-3 x 400g tins" read in metric isn't), otherwise null. */
+export function flag(row, factor, system) {
+  if (!unscalable(row)) return null;
+  if (Math.abs(factor - 1) > 1e-9) return 'not scaled';
+  const text = row.raw || row.item || '';
+  if (system === 'metric' && US_WORDS.test(text)) return 'not converted';
+  if (system === 'us' && METRIC_WORDS.test(text)) return 'not converted';
+  return null;
 }
 
 /** True for a row whose amount runs on into its item: "1 cup plus 2

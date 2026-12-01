@@ -5,7 +5,7 @@
   import { session, toast } from '../lib/session.svelte.js';
   import { getRecipe } from '../lib/library.js';
   import { amount, duration } from '../lib/format.js';
-  import { scaleRow, unscalable, savedFactor, savedSystem, times } from '../lib/scale.js';
+  import { scaleRow, flag, savedFactor, savedSystem, times } from '../lib/scale.js';
   import { timers, findDurations, startTimer, remaining, togglePause, dismiss, restore, counting, clearAll, clock } from '../lib/timers.svelte.js';
   import Markdown from '../components/Markdown.svelte';
   import { plainText } from '../lib/markdown.js';
@@ -284,7 +284,7 @@
                   <button class="ing" class:got={checked.includes(index)} aria-pressed={checked.includes(index)} onclick={() => toggleIngredient(index)}>
                     <span class="box" aria-hidden="true">{#if checked.includes(index)}<Check size={18} strokeWidth={3} />{/if}</span>
                     <span class="amt fig">{amount(s)}</span>
-                    <span>{row.item}{#if s.note}<span class="note">, {s.note}</span>{/if}{#if (scaled || system !== 'written') && unscalable(row)}<span class="note">, {scaled ? 'not scaled' : 'not converted'}</span>{/if}</span>
+                    <span>{row.item}{#if s.note}<span class="note">, {s.note}</span>{/if}{#if flag(row, factor, system)}<span class="note">, {flag(row, factor, system)}</span>{/if}</span>
                   </button>
                 </li>
               {/if}

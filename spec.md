@@ -373,7 +373,8 @@ metric units with abbreviations, and a trailing comma clause as `note`. When it
 can't parse a line, `item` is the whole line and the other fields are null.
 That is still a valid ingredient, just one that can't be scaled. Scaling and US ↔
 metric conversion are done in the web UI (`web/src/lib/scale.js`), on the
-parsed fields, and never saved.
+parsed fields, and never saved. `oz` is weight and `fl oz` is volume, as the parser
+reads them; volumes never become weights.
 
 ### Per person
 
