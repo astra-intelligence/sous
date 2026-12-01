@@ -7,6 +7,8 @@ include breaking changes, and they're called out here.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-30
+
 ### Added
 - US ↔ metric: choose Units beside the ingredients (As written, Metric or
   US, or the `U` key), and the amounts convert, scaled or not. Metric
@@ -26,7 +28,7 @@ include breaking changes, and they're called out here.
   from and how sure it is. Assistants read, check, save and remove them over
   MCP (`get_recipe_graph`, `validate_recipe_graph`, `set_recipe_graph`,
   `delete_recipe_graph`) and REST (`/v1/recipes/{id}/graph`). A graph shows
-  the step timing it comes to; meal plans don't use graphs yet.
+  the step timing it comes to.
 - Assistants can draft step graphs and Sous labels them locally: the
   assistant writes the actions and what joins them (`draft_recipe_graph`,
   with `list_recipes_without_graph` to work through the library), and a
@@ -71,7 +73,6 @@ include breaking changes, and they're called out here.
   saved: review can't fix its structure, so it could never be planned from.
   Drafting says what was wrong, and a background job counts that recipe
   failed.
-
 - A dish planned from its step graph is kept together on the day: what
   one action makes is used by the next at once, to the minute, rather than
   each action waiting for a gap in another dish's work and the dish
@@ -548,7 +549,8 @@ First release.
 - Running under Outpost, with its login gateway.
 - A script to import a Mela export.
 
-[Unreleased]: https://github.com/sroberts/sous/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/sroberts/sous/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/sroberts/sous/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/sroberts/sous/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/sroberts/sous/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/sroberts/sous/compare/v0.4.0...v0.5.0
