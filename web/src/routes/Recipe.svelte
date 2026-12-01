@@ -9,6 +9,8 @@
   import { amount, ago, personName, webLink } from '../lib/format.js';
   import Plate from '../components/Plate.svelte';
   import Facts from '../components/Facts.svelte';
+  import Scale from '../components/Scale.svelte';
+  import { scaleRow, unscalable, savedFactor, saveFactor, steps, stepAt } from '../lib/scale.js';
   import Markdown from '../components/Markdown.svelte';
   import { scrollQuietly } from '../lib/stick.js';
   import { labelledFigures } from '../lib/markdown.js';
@@ -24,6 +26,16 @@
   });
   let error = $state(null);
   let asWritten = $state(false);
+  // How far the ingredients are scaled: kept for the tab, so cook mode
+  // reads the same amounts.
+  let factor = $state(savedFactor(id));
+  $effect(() => saveFactor(id, factor));
+  const scaled = $derived(Math.abs(factor - 1) > 1e-9);
+  function stepScale(by) {
+    const list = steps(recipe.servings);
+    const at = stepAt(list, factor);
+    factor = list[Math.min(list.length - 1, Math.max(0, at + by))].factor;
+  }
 
   const load = () =>
     getRecipe(id).then(
@@ -542,6 +554,7 @@
       return;
     }
     asWritten;
+    factor;
     colCookShown;
     measureBelow();
     const ro = new ResizeObserver(measureBelow);
@@ -665,6 +678,7 @@
     ['F', 'Favorite, or not'],
     ['W', 'Want to cook, or not'],
     ['A', 'Show the ingredients as written, or tidied'],
+    ['− +', 'Scale the ingredients down or up'],
     ...(tabbed ? [['I', 'The Ingredients tab'], ['M', 'The Method tab']] : []),
     ['?', 'This list'],
   ]);
@@ -677,6 +691,8 @@
     else if (k === 'e') go(`/r/${id}/edit`);
     else if ((k === 'f' || k === 'w') && !isOffline()) toggle(k === 'f' ? 'favorite' : 'want_to_cook', true);
     else if (k === 'a') asWritten = !asWritten;
+    else if (e.key === '-' || e.key === '_') stepScale(-1);
+    else if (e.key === '+' || e.key === '=') stepScale(1);
     else if (tabbed && (k === 'i' || k === 'm')) show(k === 'i' ? 'ingredients' : 'method', true);
     else if (e.key === '?') keysDialog?.showModal();
     else return;
@@ -912,6 +928,8 @@
 </dialog>
 
 {#snippet ingredientList()}
+  <Scale servings={recipe.servings} bind:factor />
+  {#if scaled}<p class="scale-note">{asWritten ? 'As written shows the recipe’s own amounts; Show tidied shows them scaled.' : 'Amounts in the method are as written.'}</p>{/if}
   {#each groups(recipe.ingredients) as g}
     <!-- A group in a block of its own, so its heading sticks only while its
          rows are passing under it. -->
@@ -922,9 +940,10 @@
         {#if asWritten}
           <li class="raw">{i.raw}</li>
         {:else}
+          {@const s = scaleRow(i, factor)}
           <li>
-            <span class="amt fig">{amount(i)}</span>
-            <span class="item">{i.item}{#if i.note}<span class="note">, {i.note}</span>{/if}</span>
+            <span class="amt fig">{amount(s)}</span>
+            <span class="item">{i.item}{#if s.note}<span class="note">, {s.note}</span>{/if}{#if scaled && unscalable(i)}<span class="unscaled">, not scaled</span>{/if}</span>
           </li>
         {/if}
       {/each}
@@ -1404,6 +1423,15 @@
     text-decoration-thickness: 1.5px;
     text-underline-offset: 0.2em;
     padding: 0;
+  }
+  .scale-note {
+    margin: var(--space-2) 0 0;
+    font-size: 0.875rem;
+    color: var(--ink-3);
+  }
+  .unscaled {
+    color: var(--ink-3);
+    font-style: italic;
   }
   .as-written:hover {
     color: var(--red);
