@@ -80,3 +80,59 @@ test('a note’s opening amount scales with the line', () => {
   assert.equal(scaleRow({ ...row(1, null), note: '750 ml' }, 2).note, '1500 ml');
   assert.equal(scaleRow({ ...row(2, 'lb'), note: 'cut into 2-inch (5 cm) chunks' }, 2).note, 'cut into 2-inch (5 cm) chunks');
 });
+
+const inUnits = (q, unit, system, f = 1, extra = {}) => scaleRow({ ...row(q, unit), ...extra }, f, system);
+const reads = (...a) => amount(inUnits(...a));
+
+test('metric: weights to grams, cups and pints to millilitres, spoons stay', () => {
+  assert.equal(reads(8, 'oz', 'metric'), '225 g');
+  assert.equal(reads(3.5, 'lb', 'metric'), '1.59 kg');
+  assert.equal(reads(1, 'cup', 'metric'), '235 ml');
+  assert.equal(reads(2, 'qt', 'metric'), '1.89 l');
+  assert.equal(reads(2, 'tbsp', 'metric'), '2 tbsp');
+  assert.equal(reads(1, 'cup', 'metric', 2), '475 ml'); // scaled, then converted, rounded once
+});
+
+test('US: grams to ounces and pounds, millilitres to spoons and cups', () => {
+  assert.equal(reads(225, 'g', 'us'), '8 oz');
+  assert.equal(reads(1, 'kg', 'us'), '2¼ lb');
+  assert.equal(reads(250, 'ml', 'us'), '1 cup');
+  assert.equal(reads(15, 'ml', 'us'), '1 tbsp');
+  assert.equal(reads(5, 'ml', 'us'), '1 tsp');
+  assert.equal(reads(2, 'l', 'us'), '8½ cups');
+});
+
+test('units already in the system, and things counted, are left alone', () => {
+  const r = row(200, 'g');
+  assert.equal(scaleRow(r, 1, 'metric'), r);
+  const egg = row(2, null);
+  assert.equal(scaleRow(egg, 1, 'us'), egg);
+  assert.equal(reads(2, 'cup', 'written'), '2 cups');
+});
+
+test('a note’s amount in the system wanted is used over a conversion', () => {
+  const flour = inUnits(1, 'cup', 'metric', 1, { note: '125 g; sifted' });
+  assert.equal(amount(flour), '125 g');
+  assert.equal(flour.note, 'sifted');
+  const bacon = inUnits(170, 'g', 'us', 2, { note: '6 oz' });
+  assert.equal(amount(bacon), '12 oz');
+  assert.equal(bacon.note, null);
+  // A note in the recipe's own system stays, scaled.
+  assert.equal(inUnits(6, 'oz', 'us', 2, { note: '170 g' }).note, '340 g');
+});
+
+test('ranges convert at both ends', () => {
+  assert.equal(reads(1, 'lb', 'metric', 1, { quantity_max: 2 }), '455–905 g');
+});
+
+test('metric keeps spoons under a quarter cup, and goes to millilitres above', () => {
+  assert.equal(reads(3, 'tbsp', 'metric'), '3 tbsp');
+  assert.equal(reads(8, 'tbsp', 'metric'), '120 ml');
+});
+
+test('an amount that runs on into its item is left as written, and flagged', () => {
+  const sugar = { raw: '', quantity: 1, quantity_max: null, unit: 'cup', item: 'plus 2 tablespoons superfine sugar', note: '225 g' };
+  assert.equal(scaleRow(sugar, 2), sugar);
+  assert.equal(scaleRow(sugar, 1, 'metric'), sugar);
+  assert.equal(unscalable(sugar), true);
+});

@@ -7,6 +7,25 @@ include breaking changes, and they're called out here.
 
 ## [Unreleased]
 
+### Added
+- US ↔ metric: choose Units beside the ingredients (As written, Metric or
+  US, or the `U` key), and the amounts convert, scaled or not. Metric
+  weighs in grams and measures cups in millilitres, keeping teaspoons and
+  tablespoons under a quarter cup; US goes to ounces, pounds, spoons and
+  cups. Where a line already gives the other measure ("1 cup flour,
+  125 g"), the recipe's own figure is used. The choice is kept on each
+  device, and Cook mode follows it. Volumes don't become weights (a cup of
+  butter is millilitres, not grams), and the method's wording, oven
+  temperatures included, stays as written.
+
+### Changed
+- Metric amounts print as decimals (1.5 kg, not 1½ kg).
+
+### Fixed
+- Scaling no longer gets a line like "1 cup plus 2 tablespoons sugar"
+  wrong: Sous reads only its first amount, so the line now stays as
+  written and is marked "not scaled".
+
 ## [0.7.0] - 2026-11-30
 
 ### Added
