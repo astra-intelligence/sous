@@ -12,6 +12,14 @@ html {
   /* The page doesn't bounce at its ends or pull to refresh, as an app's
      screens don't. */
   overscroll-behavior-y: none;
+  /* What's scrolled to (a link's target, a focused control) stops below
+     the sticky masthead, not under it. */
+  scroll-padding-top: calc(var(--bar) + var(--space-3));
+}
+@media (max-width: 760px) {
+  html {
+    scroll-padding-top: 8rem;
+  }
 }
 
 /* Nor does it pinch-zoom: it scrolls, as an app does (main.js stops

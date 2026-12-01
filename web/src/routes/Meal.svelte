@@ -5,7 +5,7 @@
   import { go, link } from '../lib/router.svelte.js';
   import { session, asPerson, toast } from '../lib/session.svelte.js';
   import { isOffline } from '../lib/net.svelte.js';
-  import { byDay, clockAt, whenAt, span, isoToZoned, zonedToISO, holdPlace, lanes, dayKey, dayWord, mealWord, problemText, deviceZone, itemsOf, withItem, withoutItem, restoreItem, moveItemBy, addRecipe } from '../lib/meals.js';
+  import { byDay, clockAt, whenAt, span, isoToZoned, zonedToISO, holdPlace, lanes, dayKey, dayWord, mealWord, problemText, deviceZone, itemsOf, withItem, withoutItem, restoreItem, moveItemBy, addRecipe, equipName } from '../lib/meals.js';
   import { personName } from '../lib/format.js';
   import LateFixes from '../components/LateFixes.svelte';
 
@@ -55,7 +55,7 @@
   function graphNote(recipeId) {
     const g = graphOf(recipeId);
     if (g?.status === 'stale') return 'Step graph · the words have changed';
-    return g?.review_count ? `Step graph · ${g.review_count} to review` : null;
+    return g?.review_count ? 'Step graph · actions to check' : null;
   }
   const ungraphed = $derived(graphs && meal ? meal.items.filter((it) => !graphOf(it.recipe_id)).length : 0);
 
@@ -567,7 +567,7 @@
                   <p class="meta">
                     {#if t.recipe_title}<span>{t.recipe_title}{t.step ? ` · step ${t.step}` : ''}</span>{/if}
                     <span>{span(t.minutes)}{t.estimated ? ' (guessed)' : ''}</span>
-                    {#if t.oven}<span>{t.oven}{t.oven_temp ? ` ${t.oven_temp}°F` : ''}</span>{:else if t.equipment}<span>{t.equipment}</span>{/if}
+                    {#if t.oven}<span>{t.oven}{t.oven_temp ? ` ${t.oven_temp}°F` : ''}</span>{:else if t.equipment}<span>{equipName(t.equipment)}</span>{/if}
                     {#if t.hands_on && t.minutes}<span class="hands"><Hand size={14} aria-hidden="true" />hands-on</span>{/if}
                     {#if t.planned_for}<span class="flag">{t.status === 'missed' ? `make-ahead, was for ${dayWord(t.planned_for, tz, now)} ${clockAt(t.planned_for, tz)}` : movedFrom(t)}</span>{/if}
                   </p>

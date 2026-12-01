@@ -42,9 +42,20 @@ type UpgradeResult struct {
 	Unplaced int       `json:"unplaced_quotes" jsonschema:"actions whose quoted words weren't found in their step; they point at the whole step"`
 }
 
-// unavailable turns a failure to reach the models into CodeUnavailable.
+// ModelError is a model that was reached but failed: too slow, or an
+// error or no answer from it. A background job counts it as the recipe's
+// failure and moves on; a request for one recipe says so, rather than
+// that Sous's storage failed.
+type ModelError struct{ Err error }
+
+func (e *ModelError) Error() string { return e.Err.Error() }
+func (e *ModelError) Unwrap() error { return e.Err }
+
+// unavailable turns a failure to reach the models, or of a model, into
+// CodeUnavailable.
 func unavailable(err error) error {
-	if errors.Is(err, ErrModelsUnavailable) {
+	var me *ModelError
+	if errors.Is(err, ErrModelsUnavailable) || errors.As(err, &me) {
 		return Errorf(CodeUnavailable, "%v", err)
 	}
 	return err
@@ -126,6 +137,7 @@ func (s *Service) upgradeWith(ctx context.Context, c identity.Caller, in Upgrade
 	if err != nil {
 		return UpgradeResult{}, err
 	}
+	keepReviewed(g.Nodes, prev)
 	g.Status = GraphDraft
 	if in.Mode == UpgradeApply {
 		g.Status = GraphNeedsReview
@@ -194,7 +206,22 @@ func (u *Upgrader) run(ctx context.Context, r Recipe, k KitchenProfile) (GraphIn
 		prev = &d
 	}
 	if len(g.Nodes) == 0 {
-		return GraphInput{}, attempts, missed, fmt.Errorf("the graph model made no actions for this recipe")
+		return GraphInput{}, attempts, missed, &ModelError{Err: fmt.Errorf("the graph model made no actions for this recipe")}
+	}
+	// Still wrong after being sent back: review fixes labels, not
+	// structure, so such a graph could never be planned from. It isn't
+	// saved; the recipe keeps whatever graph it had.
+	if len(problems) > 0 {
+		msgs := make([]string, 0, min(len(problems), 5))
+		for _, p := range problems[:min(len(problems), 5)] {
+			msgs = append(msgs, p.Message)
+		}
+		more := ""
+		if len(problems) > 5 {
+			more = fmt.Sprintf("\n- and %d more", len(problems)-5)
+		}
+		return GraphInput{}, attempts, missed, &ModelError{Err: fmt.Errorf("the graph model's draft still had %d problems after a second try, so it wasn't saved:\n- %s%s",
+			len(problems), strings.Join(msgs, "\n- "), more)}
 	}
 	if err := u.classify(ctx, r, k, &g); err != nil {
 		return GraphInput{}, attempts, missed, err
@@ -383,6 +410,11 @@ type UpgradeJobItem struct {
 
 const maxJobRecipes = 1000
 
+// maxActiveJobs bounds the upgrade jobs waiting or running at once, so
+// queueing over and over (each up to maxJobRecipes, with force) can't pile
+// up model work without end.
+const maxActiveJobs = 10
+
 // QueueUpgrades starts a bulk upgrade, worked through in the background.
 func (s *Service) QueueUpgrades(ctx context.Context, c identity.Caller, in UpgradeJobRequest) (UpgradeJob, error) {
 	who, err := author(c)
@@ -435,6 +467,13 @@ func (s *Service) QueueUpgrades(ctx context.Context, c identity.Caller, in Upgra
 	id := uuid.NewV7().String()
 	now := s.stamp()
 	err = s.st.Write(ctx, func(tx *sql.Tx) error {
+		var active int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM upgrade_jobs WHERE status IN ('queued', 'running')`).Scan(&active); err != nil {
+			return err
+		}
+		if active >= maxActiveJobs {
+			return Errorf(CodeInvalid, "%d upgrade jobs are already waiting or running; let them finish or cancel one first", active)
+		}
 		if in.MealID != "" {
 			if _, err := loadMeal(ctx, tx, in.MealID); err != nil {
 				return err
@@ -617,13 +656,16 @@ func (s *Service) upgradeNext(ctx context.Context) (bool, time.Duration) {
 
 	c := identity.Caller{Person: &identity.Person{Username: by}, Route: identity.RouteDirect, Via: identity.Via(via)}
 	res, err := s.upgrade(ctx, c, UpgradeRequest{ID: recipeID, Mode: mode, Force: force})
+	// The result is recorded even if the worker is stopping meanwhile: the
+	// transaction and its statements must outlive ctx alike.
+	keep := context.WithoutCancel(ctx)
 	status, count := "done", (*int)(nil)
 	var msg *string
 	switch {
 	case errors.Is(err, ErrModelsUnavailable), ctx.Err() != nil:
 		// Not the recipe's fault: put it back and wait.
-		_ = s.st.Write(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `UPDATE upgrade_job_items SET status = 'pending' WHERE job_id = ? AND position = ?`, jobID, pos)
+		_ = s.st.Write(keep, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(keep, `UPDATE upgrade_job_items SET status = 'pending' WHERE job_id = ? AND position = ?`, jobID, pos)
 			return err
 		})
 		if ctx.Err() == nil {
@@ -643,12 +685,12 @@ func (s *Service) upgradeNext(ctx context.Context) (bool, time.Duration) {
 		}
 	}
 	now := s.stamp()
-	err = s.st.Write(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE upgrade_job_items SET status = ?, review_count = ?, error = ?, finished_at = ?
+	err = s.st.Write(keep, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(keep, `UPDATE upgrade_job_items SET status = ?, review_count = ?, error = ?, finished_at = ?
 			WHERE job_id = ? AND position = ?`, status, count, msg, now, jobID, pos); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE upgrade_jobs SET status = 'done', finished_at = ?
+		_, err := tx.ExecContext(keep, `UPDATE upgrade_jobs SET status = 'done', finished_at = ?
 			WHERE id = ? AND status = 'running' AND NOT EXISTS (
 				SELECT 1 FROM upgrade_job_items WHERE job_id = ? AND status IN ('pending', 'running'))`, now, jobID, jobID)
 		return err
@@ -735,6 +777,11 @@ func (s *Service) ReviewItems(ctx context.Context, c identity.Caller, q ReviewQu
 		where = append(where, "l.field = ?")
 		args = append(args, q.Field)
 	}
+	// A graph whose words have changed can't be reviewed until it's
+	// drafted again, so its questions are left out.
+	where = append(where, `NOT EXISTS (SELECT 1 FROM graph_nodes sn LEFT JOIN recipe_steps st ON st.recipe_id = sn.recipe_id AND st.position = sn.step - 1
+		WHERE sn.recipe_id = g.recipe_id AND sn.recipe_version = g.recipe_version
+		AND (st.text IS NULL OR substr(st.text, sn.span_start + 1, sn.span_end - sn.span_start) IS NOT sn.quote))`)
 	from := `FROM graph_labels l
 		JOIN recipe_graphs g ON g.recipe_id = l.recipe_id AND g.recipe_version = l.recipe_version AND g.deleted_at IS NULL
 		JOIN graph_nodes n ON n.recipe_id = l.recipe_id AND n.recipe_version = l.recipe_version AND n.id = l.node_id
@@ -810,6 +857,64 @@ type ResolveResult struct {
 // ResolveReview sets the chosen labels as the caller's own, reviewed by
 // them, and records each one that differs from what a model said, to learn
 // from.
+// keepReviewed carries a person's review over a redraft: an action with
+// the same id, words and restatement as before keeps the labels someone
+// reviewed, so fixing a word in one step doesn't ask about the rest again.
+// Review is by action, so a reviewed action that had no hold was answered
+// "use at once", and keeps none.
+func keepReviewed(nodes []ActionNode, prev *RecipeGraph) {
+	if prev == nil {
+		return
+	}
+	old := map[string]*ActionNode{}
+	for i := range prev.Nodes {
+		old[prev.Nodes[i].ID] = &prev.Nodes[i]
+	}
+	for i := range nodes {
+		n := &nodes[i]
+		p := old[n.ID]
+		if p == nil || p.Source.Quote != n.Source.Quote || p.Text != n.Text || p.Implied != n.Implied {
+			continue
+		}
+		seen := false
+		reviewed := func(by *string) bool {
+			seen = seen || by != nil
+			return by != nil
+		}
+		if reviewed(p.Action.ReviewedBy) {
+			n.Action = p.Action
+		}
+		if reviewed(p.Duration.ReviewedBy) {
+			n.Duration = p.Duration
+		}
+		if reviewed(p.Attention.ReviewedBy) {
+			n.Attention = p.Attention
+			n.CheckInterval = p.CheckInterval
+		}
+		if p.CheckInterval != nil && reviewed(p.CheckInterval.ReviewedBy) {
+			n.CheckInterval = p.CheckInterval
+		}
+		if p.Interruptible != nil && reviewed(p.Interruptible.ReviewedBy) {
+			n.Interruptible = p.Interruptible
+		}
+		if p.Equipment != nil && reviewed(p.Equipment.ReviewedBy) {
+			n.Equipment = p.Equipment
+		}
+		if p.TimingAnchor != nil && reviewed(p.TimingAnchor.ReviewedBy) {
+			n.TimingAnchor = p.TimingAnchor
+		}
+		switch {
+		case p.Hold != nil && reviewed(p.Hold.ReviewedBy):
+			n.Hold = p.Hold
+		case p.Hold == nil && seen:
+			n.Hold = nil
+		}
+	}
+}
+
+// defaultCheckMin is how often "a check now and then" is when nothing says.
+const defaultCheckMin = 10
+
 func (s *Service) ResolveReview(ctx context.Context, c identity.Caller, in ResolveRequest) (ResolveResult, error) {
 	who, err := author(c)
 	if err != nil {
@@ -846,8 +951,12 @@ func (s *Service) ResolveReview(ctx context.Context, c identity.Caller, in Resol
 			e.CurrentGraph = &cur
 			return e
 		}
-		prev := *g
-		prev.Nodes = slices.Clone(g.Nodes)
+		// The graph as it stands, read again rather than copied: its labels
+		// are shared by pointer, and saving clears the copy's review stamps.
+		prev, err := loadGraph(ctx, tx, in.RecipeID)
+		if err != nil {
+			return err
+		}
 		if markStale(g, r) {
 			return Errorf(CodeInvalid, "the recipe's words have changed under this graph; upgrade it again before reviewing")
 		}
@@ -900,6 +1009,16 @@ func (s *Service) ResolveReview(ctx context.Context, c identity.Caller, in Resol
 				return Errorf(CodeInvalid, "%s.%s: the value isn't the field's shape: %v", ch.NodeID, ch.Field, err)
 			}
 			stamp[graphLabelRef{n.ID, ch.Field}] = true
+			// "A check now and then", with nothing saying how often: every
+			// 10 minutes, as the planner reads it, rather than a graph its
+			// own check refuses.
+			if ch.Field == "attention" && n.Attention.Value == AttentionIntermittent && n.CheckInterval == nil && !slices.ContainsFunc(in.Items, func(x ResolveChoice) bool {
+				return x.NodeID == n.ID && x.Field == "check_interval_min"
+			}) {
+				one := 1.0
+				n.CheckInterval = &Label[int]{Value: defaultCheckMin, Source: "user", Confidence: &one}
+				stamp[graphLabelRef{n.ID, "check_interval_min"}] = true
+			}
 			var afterJSON string
 			for _, l := range labelsOf(n) {
 				if l.field == ch.Field {
@@ -941,7 +1060,7 @@ func (s *Service) ResolveReview(ctx context.Context, c identity.Caller, in Resol
 			in2.Status = GraphVerified
 		}
 		summary := fmt.Sprintf("Reviewed %d labels of %s's step graph", len(in.Items), r.Title)
-		if err := s.saveGraph(ctx, tx, c, r, &prev, in2, stamp, summary); err != nil {
+		if err := s.saveGraph(ctx, tx, c, r, prev, in2, stamp, summary); err != nil {
 			return err
 		}
 		out.Graph, err = graphView(ctx, tx, in.RecipeID, who)

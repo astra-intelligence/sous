@@ -93,7 +93,11 @@ with Laya, a small decision model on [Ollama](https://ollama.com) on the same
 machine, which classifies each action and says how sure it is; an assistant
 writes the structure. Optionally a local graph model writes the structure
 too, so Sous can upgrade recipes by itself in the background, though the
-small models tried so far didn't do it well.
+small models tried so far didn't do it well. The graph model has to answer
+in JSON to a schema (Ollama's structured outputs): check it with a quick
+`format` request first, as some models hang on it (`gemma4` under Ollama's
+MLX runner never answered, where `qwen3:4b-instruct-2507` did). A model
+that doesn't answer within 10 minutes fails that recipe.
 
 | Setting | Default | |
 |---|---|---|

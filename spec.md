@@ -1027,7 +1027,8 @@ is stored but progress. The scheduler (`internal/recipes/plan.go`):
 
 A task fits when the cooks' hands, each oven (one temperature within 25°F,
 including the preheat before it, and no more dishes than racks), the burners
-and each appliance have room, on a five-minute grid. Hands-on work tries the
+and each appliance have room, on a five-minute grid (a graph dish's actions
+excepted: see §16). Hands-on work tries the
 kitchen's day first. Limits the kitchen can't meet at all (no oven listed,
 an unknown appliance) are warned about and ignored. Warnings also cover
 guessed timings, cooked steps left waiting over 30 minutes, work that must
@@ -1166,8 +1167,9 @@ minutes summed; hands-on when active minutes are at least half; equipment
 the oven, stovetop or appliance held longest (vessels, the counter and the
 fridge have no step timing equivalent); the shortest hold. Setup nodes that
 heat the oven are left out, since planners add their own preheats. A step
-without nodes is null. The meal planner doesn't read graphs or the
-projection yet; it plans from step timing.
+without nodes is null. The meal planner doesn't read the projection: it
+plans a dish from its graph's actions (see Planning from graphs below) or
+from its step timing.
 
 ### REST and MCP
 
@@ -1210,8 +1212,11 @@ and background jobs write the structure too. Either way the steps are:
    An assistant's draft with any problem (or a quote not found in any step)
    is refused (400) with every problem listed, to fix and resend, and its
    `recipe_version` must be the recipe's current one (412 otherwise). A
-   graph model's errors go back to it once; a graph still in error is
-   saved anyway, for review.
+   graph model's errors go back to it once; a graph still in error isn't
+   saved (review fixes labels, not structure, so it could never be planned
+   from): the request is 503 `unavailable` listing the first problems, a
+   background job counts the recipe failed with them, and the recipe keeps
+   whatever graph it had.
 4. **Classify.** Two decision calls per action. The action question
    (prep, combine, heat, cool, rest, ferment, transfer, assemble, plate,
    setup, each as a short list of verbs) reads only the action's own words:
@@ -1250,11 +1255,33 @@ was almost never right (3 of 45), and no hold (use at once) is the safe
 default. When the action's own words agree with the model (oven, stovetop
 and appliance words for equipment; resting, chilling and baking words for a
 passive action) its confidence rises halfway to certain, as a second,
-independent reading.
+independent reading. When they contradict it (the words name the oven or a burner and the
+model chose otherwise; they say the action looks after itself and the
+model says active), the words' answer becomes the label and the model's
+pick leads its alternatives, and its confidence drops to 0.4, under every
+threshold, whatever the model said, so the model's confident mistakes are
+asked about too. A time the words state
+in seconds counts as a stated time (at least a minute).
+
+In the app, review is by action: an action needing review shows its labels
+as a sentence with the unsure ones marked, confirmed whole with Looks right
+(which resolves every label of the action as it stands) or opened with Fix
+to change any of them; Done, after Fix, confirms whatever wasn't changed.
+The API stays per label.
+
+An oven action whose own words give no temperature takes the one in effect
+where its words start: the last stated earlier in its step, or else in the
+steps before ("Bake for 15 minutes, then lower the oven to 350°F": the
+first bake is at the preheat's 425°F). Setting an action to a check now and
+then in review, with no interval sent, makes it every 10 minutes, as the
+planner reads a missing one, rather than a graph its own check refuses.
 
 The save checks the recipe and graph haven't changed while the models
 worked (412 for the recipe, 409 for a graph saved meanwhile). An upgrade of
-a recipe with a graph needs `force`. Without an upgrader configured, or with
+a recipe with a graph needs `force`. A redraft keeps what someone reviewed
+of each action whose id, words and restatement are unchanged (an action
+reviewed with no hold keeps none), so fixing a word in one step asks only
+about the actions that word touched. Without an upgrader configured, or with
 Ollama unreachable, missing a model or short of memory for it, upgrades
 are 503 `unavailable` (a background job waits and retries); a model too slow
 to answer fails that recipe. Without a graph model, `upgrade_recipe` and
@@ -1319,4 +1346,44 @@ menu notes dishes with graphs to review or none yet. Not in this phase: the
 recipe page's in-place Original/Graph toggle (the graph page stands in for
 it), structural edits (split, merge, relink), and a per-household
 threshold setting.
+
+### Planning from graphs (phase 4)
+
+The planner (§15) plans each dish from its step graph when the graph is past
+a draft, its words unchanged and without errors; otherwise from its steps.
+A meal planning any dish from a graph warns (`no_graph`) about each dish
+planned from steps, with why. Tasks now wait for a set of tasks rather than
+the one before: a step-timed dish is the same chain as ever; a graph dish's
+action waits for the actions making its inputs, so independent work
+overlaps. Its task key is `<item>:g:<action id>` (accepted by
+`PUT …/tasks/{task}`), its step the action's source step, its text the
+action's words, its minutes the typical duration. Setup actions heating the
+oven are left out, those waiting on them waiting on what they waited on,
+and the planner adds and shares preheats as for steps. Cooks are counted in
+tenths: an active action takes ten, an intermittent one 15 / its check
+interval (at least one), a passive one none; hands-on (`hands_on`) means
+active, and any attention keeps work to the kitchen's hours where it can.
+The first equipment claim the planner can hold is the task's: oven (with
+temperature and racks), burners, an appliance, a vessel (the kitchen's
+count of it), or counter space when the kitchen gives `counter_zones`; the
+fridge isn't counted. The made-ahead part is every action that leads up to
+one with a hold, and the hold allowed is the shortest among them; the
+latest such action with a reheat gets the reheat task, which what came
+after it waits for. Day-of work is placed backwards once everything after
+it is placed (finishing before the first of those starts). A graph dish's
+day-of actions have no hold, so each is used at once, and the dish is kept
+together: each action is placed to finish just as the first action using
+it starts, at that exact minute (off the five-minute grid) when it fits,
+and the whole dish starts no more than 10 minutes earlier than it would
+with the kitchen to itself, so short waits can't add up. A dish that can't
+be kept together among the others is placed on its own first, the next
+time round, ending as late as keeps it together (up to four hours before
+it's served), and the others fit around it; it warns (`waits`) when it's
+then ready over 30 minutes early, and one that can't be kept together even
+so is planned action by action with a `waits` warning saying so. Made-ahead work
+forwards, each action from when what it waits for ends, finishing early
+enough for the longest run of work after it. Durations come from the graph
+as labelled; review doesn't ask about them (§16), so a plan from an
+unreviewed graph rests on the decision model's estimates where the words
+stated no time.
 

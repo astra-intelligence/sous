@@ -623,7 +623,7 @@ func checkGraph(g *RecipeGraph, r Recipe, k KitchenProfile) GraphCheck {
 	for _, n := range g.Nodes {
 		covered[n.Source.Step] = true
 		if n.Attention.Value == AttentionIntermittent && n.CheckInterval == nil {
-			p.err("no_check_interval", n.ID, "", "%s is intermittent but doesn't say how often to check", n.ID)
+			p.err("no_check_interval", n.ID, "", "%s needs a check now and then, but doesn't say how often", n.ID)
 		}
 		for _, c := range claims(n) {
 			if c.Resource == ResOven && c.TempF == nil && c.Scope == "whole_node" {

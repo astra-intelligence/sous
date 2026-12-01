@@ -223,15 +223,18 @@ func TestUpgradeRepairs(t *testing.T) {
 		t.Errorf("repair prompt: %s", gen.prompts[1])
 	}
 
-	// Still broken after the repair: saved anyway, with its errors, for a
-	// person to sort out.
+	// Still broken after the repair: refused, as review can't fix
+	// structure; nothing is saved.
 	gen2 := &fakeGen{drafts: []StructureDraft{bad}}
 	s2 := upgradeService(t, gen2, &fakeDec{answers: toastAnswers()})
 	bob := person(t, s2, "Bob")
 	r2 := tinyRecipe(t, s2, bob)
-	res, err = s2.UpgradeRecipe(ctx, bob, UpgradeRequest{ID: r2.ID, Mode: UpgradeApply})
-	if err != nil || res.Graph.Check.Valid || res.Graph.Graph.Status != GraphNeedsReview || res.Attempts != 2 {
-		t.Errorf("unrepaired: %v, valid %v, %s", err, res.Graph.Check.Valid, res.Graph.Graph.Status)
+	_, err = s2.UpgradeRecipe(ctx, bob, UpgradeRequest{ID: r2.ID, Mode: UpgradeApply})
+	if !isCode(err, CodeUnavailable) || !strings.Contains(err.Error(), "wasn't saved") || len(gen2.prompts) != 2 {
+		t.Errorf("unrepaired: %v (%d prompts)", err, len(gen2.prompts))
+	}
+	if v, err := s2.RecipeGraph(ctx, bob, r2.ID); err == nil && v.Graph.Version != 0 {
+		t.Errorf("unrepaired graph saved: %s", dump(v.Graph))
 	}
 }
 
@@ -545,6 +548,36 @@ func TestReviewPolicy(t *testing.T) {
 	}
 }
 
+// A label the action's words contradict takes the words' answer, and is
+// asked about however sure the model was, with the model's answer offered.
+func TestWordsContradict(t *testing.T) {
+	answers := toastAnswers()
+	answers["Toast the"]["equipment"] = ranked{"none", 0.95}       // "toast the bread": no oven word, left alone
+	answers["Heat the oven"]["equipment"] = ranked{"burner", 0.95} // "Heat the oven": the words say oven
+	s := upgradeService(t, &fakeGen{drafts: []StructureDraft{toastDraft()}}, &fakeDec{answers: answers})
+	ann := person(t, s, "Ann")
+	r := create(t, s, ann, RecipeInput{Title: "Toast", Ingredients: []string{"2 slices bread", "1 tbsp butter"},
+		Steps: []string{"Heat the oven to 400°F.", "Toast the bread for 5 minutes, then butter it."}})
+	res, err := s.UpgradeRecipe(ctx, ann, UpgradeRequest{ID: r.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range res.Graph.Graph.Nodes {
+		if n.ID != "preheat" {
+			continue
+		}
+		e := n.Equipment
+		if *e.Confidence != 0.4 || len(e.Value) == 0 || e.Value[0].Resource != ResOven ||
+			len(e.Alternatives) == 0 || len(e.Alternatives[0].Value) == 0 || e.Alternatives[0].Value[0].Resource != ResBurner {
+			t.Errorf("contradicted equipment: %s", dump(e))
+		}
+	}
+	page, err := s.ReviewItems(ctx, ann, ReviewQuery{RecipeID: r.ID, Field: "equipment"})
+	if err != nil || page.Remaining != 1 || page.Items[0].NodeID != "preheat" {
+		t.Errorf("contradiction not asked: %v %s", err, dump(page))
+	}
+}
+
 func TestAssemble(t *testing.T) {
 	r := Recipe{Title: "Purée", Ingredients: []Ingredient{{Raw: "1 lb carrots"}},
 		Steps: []Step{{Text: "Boil the carrots\nuntil soft, 20 to 25 minutes."}, {Text: "Purée with a stick blender."}}}
@@ -640,6 +673,9 @@ func TestStatedDuration(t *testing.T) {
 		{"simmer 10 minutes, then 5 minutes more", Duration{15, 15, 15}, true},
 		{"leave overnight", Duration{480, 720, 720}, true},
 		{"cook for half an hour", Duration{30, 30, 30}, true},
+		{"beat with a fork for about 30 seconds", Duration{1, 1, 1}, true},
+		{"leave for 10 to 15 seconds", Duration{0, 1, 1}, true},
+		{"cook 2 minutes, then 30 seconds more", Duration{3, 3, 3}, true},
 		{"keeps up to 3 days", Duration{}, false},
 		{"stir well", Duration{}, false},
 	} {
@@ -768,5 +804,30 @@ func TestGraphOverview(t *testing.T) {
 	}
 	if v, _ := s.RecipeGraph(ctx, ann, b.ID); v.Graph.Status != GraphStale {
 		t.Errorf("the graph itself says %s", v.Graph.Status)
+	}
+}
+
+func TestTempAt(t *testing.T) {
+	r := Recipe{Steps: []Step{
+		{Text: "Heat the oven to 425°F (220°C) with a rack in the lower third."},
+		{Text: "Bake for 15 minutes, then lower the oven to 350°F (175°C) and bake until set, 40 to 45 minutes."},
+	}}
+	temps := []*int{ref(425), ref(350)}
+	at := func(start int) int {
+		v := tempAt(r, temps, SourceSpan{Step: 2, Start: start})
+		if v == nil {
+			return 0
+		}
+		return *v
+	}
+	if got := at(0); got != 425 {
+		t.Errorf("first bake: %d, want the preheat's 425", got)
+	}
+	later := len([]rune("Bake for 15 minutes, then lower the oven to 350°F (175°C) and "))
+	if got := at(later); got != 350 {
+		t.Errorf("after lowering: %d, want 350", got)
+	}
+	if v := tempAt(r, temps, SourceSpan{Step: 1}); v != nil {
+		t.Errorf("first step, before its own words: %d", *v)
 	}
 }
