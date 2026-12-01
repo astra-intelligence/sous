@@ -7,6 +7,15 @@ include breaking changes, and they're called out here.
 
 ## [Unreleased]
 
+### Added
+- Units convert temperatures in the method and notes too: with Metric or
+  US chosen, "Preheat the oven to 350°F" reads 180°C, on the recipe page
+  and in Cook mode. Oven heats round as dials are marked (350°F is 180°C,
+  180°C is 350°F); a meat's or a sugar's heat keeps its degree. Where a
+  step already gives both ("400°F (200°C)"), the recipe's own figure is
+  kept and the other dropped. Amounts in the method's wording are still as
+  written.
+
 ## [0.8.0] - 2026-11-30
 
 ### Added

@@ -9,6 +9,7 @@
   import { timers, findDurations, startTimer, remaining, togglePause, dismiss, restore, counting, clearAll, clock } from '../lib/timers.svelte.js';
   import Markdown from '../components/Markdown.svelte';
   import { plainText } from '../lib/markdown.js';
+  import { convertTemps } from '../lib/temps.js';
 
   let { id } = $props();
   // The scale set on the recipe page, for this tab.
@@ -123,7 +124,7 @@
   // One live region outside the step ticket, which is rebuilt on each step,
   // so a screen reader hears every step it moves to.
   $effect(() => {
-    if (current) said = `Step ${step + 1} of ${total}. ${plainText(current.text)}`;
+    if (current) said = `Step ${step + 1} of ${total}. ${plainText(convertTemps(current.text, system))}`;
     else if (end) said = `All ${total} steps done. Finish leaves cook mode.`;
   });
 
@@ -319,7 +320,7 @@
                 {#if current?.section}<span class="section">{current.section}</span>{/if}
               </header>
               <hr class="perf" />
-              <p class="step-text" class:long={plainText(current?.text ?? '').length > 280}>{#if current}<Markdown text={current.text} links={false} />{/if}</p>
+              <p class="step-text" class:long={plainText(current?.text ?? '').length > 280}>{#if current}<Markdown text={convertTemps(current.text, system)} links={false} />{/if}</p>
               {#if durations.length}
                 <div class="timer-btns">
                   {#each durations as d, i}
@@ -343,7 +344,7 @@
             <button class="next ticket" onclick={() => move(q.n - 1 - step)}>
               <span class="clip" aria-hidden="true"></span>
               <span class="next-head"><span class="fig">{q.n}</span><span class="label">Up next</span></span>
-              <span class="next-text"><Markdown text={q.text} links={false} /></span>
+              <span class="next-text"><Markdown text={convertTemps(q.text, system)} links={false} /></span>
             </button>
           {/each}
           {#if timers.list.length}
