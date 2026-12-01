@@ -19,14 +19,84 @@ include breaking changes, and they're called out here.
   that's how Sous reads "oz"; write "fl oz" for a liquid to convert it to
   millilitres. The method's wording, oven temperatures included, stays as
   written.
+- Step graphs: a finer description of a recipe's method, as single actions
+  joined by what they make and use, each with a time range, how much of the
+  cook it needs (all of them, the odd check, or none), what it occupies and
+  how long what it makes can wait, and each labelled with where that came
+  from and how sure it is. Assistants read, check, save and remove them over
+  MCP (`get_recipe_graph`, `validate_recipe_graph`, `set_recipe_graph`,
+  `delete_recipe_graph`) and REST (`/v1/recipes/{id}/graph`). A graph shows
+  the step timing it comes to; meal plans don't use graphs yet.
+- Assistants can draft step graphs and Sous labels them locally: the
+  assistant writes the actions and what joins them (`draft_recipe_graph`,
+  with `list_recipes_without_graph` to work through the library), and a
+  small decision model on Ollama (Laya) classifies each action and says how
+  sure it is. Review only what it wasn't sure of, most consequential first;
+  corrections are kept to learn from (`list_review_items`,
+  `resolve_review_items`, and the `upgrade_step_graphs` and `review_session`
+  prompts; REST too). With a local graph model (`SOUS_GRAPH_MODEL`), Sous
+  can draft by itself, one recipe or many in the background
+  (`upgrade_recipe`, `upgrade_recipes`, `get_upgrade_job`,
+  `cancel_upgrade_job`). Set up with `SOUS_OLLAMA_URL`,
+  `SOUS_DECISION_MODEL` and `SOUS_AUTO_VERIFY`; under Outpost, Sous uses
+  the installation's own models (`outpost ai`): the System 1 model to
+  label, and the LLM, when Outpost gives it to Sous, to draft by itself.
+- Step graphs in the app: **Step graphs** (from Meals) counts recipes by
+  status, explains how to get the rest drafted, and lists what Sous wasn't
+  sure of across the library, by recipe: only what a plan depends on
+  (how much of the cook an action needs, what it uses, whether it can
+  wait), about two questions an action. Each recipe's graph (linked at the end of
+  its method) shows its steps beside their actions, the words each action
+  came from marked, and asks only the unsure labels, one tap each, with
+  Something else for any other answer; then Accept as verified. A meal's
+  menu says which dishes have graphs to review or none yet.
+- Meal plans use step graphs: a dish whose graph is past a draft is planned
+  from its actions, so a recipe's independent work happens side by side
+  (the rice boils while the curry simmers), an action needing only the odd
+  check takes a little of a cook rather than all of one, and pans,
+  containers and counter space are planned around. Dishes without a usable
+  graph plan from their steps as before, and a meal mixing the two says
+  which.
+- Your kitchen lists pans and containers (a Dutch oven, sheet pans) and
+  counter space, for step graphs to use. An update that leaves them out
+  keeps them as they are. A meal plan's timeline gives each its own lane,
+  named as you named it.
+- Drafting a graph again after editing a recipe keeps what you reviewed of
+  every action whose words didn't change, so a fixed typo only asks about
+  the action it was in.
+- When an action's own words contradict Laya ("toast in a dry skillet" that
+  it labels as the oven), the words' answer is the label, still asked about,
+  with Laya's offered as the other choice.
+- A draft Sous's own graph model still gets wrong after a second try isn't
+  saved: review can't fix its structure, so it could never be planned from.
+  Drafting says what was wrong, and a background job counts that recipe
+  failed.
+
+- A dish planned from its step graph is kept together on the day: what
+  one action makes is used by the next at once, to the minute, rather than
+  each action waiting for a gap in another dish's work and the dish
+  spreading over hours. When that can't fit near serving, the dish is done
+  earlier, still together, and the plan says when it'll be ready more than
+  half an hour early.
 
 ### Changed
 - Metric amounts print as decimals (1.5 kg, not 1½ kg).
+- Upgrading runs database migrations 4 and 5, which add the step graph,
+  review and upgrade job tables. As
+  with any migration, take a backup first; an older Sous will refuse to open
+  the upgraded library.
+- At most 10 background upgrade jobs wait or run at once; queueing another
+  is refused until one finishes or is cancelled. Sous doesn't follow
+  redirects from its models' endpoint, and refuses an `OUTPOST_AI_URL` that
+  isn't a plain http(s) URL.
 
 ### Fixed
 - Scaling no longer gets a line like "1 cup plus 2 tablespoons sugar"
   wrong: Sous reads only its first amount, so the line now stays as
   written and is marked "not scaled".
+- Scrolling to something (a link's target, the next question in a review)
+  stops clear of the sticky header and a page's sticky foot, rather than
+  under them.
 
 ## [0.7.0] - 2026-11-30
 
