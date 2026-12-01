@@ -10,6 +10,7 @@
   import Plate from '../components/Plate.svelte';
   import Facts from '../components/Facts.svelte';
   import Scale from '../components/Scale.svelte';
+  import { convertTemps } from '../lib/temps.js';
   import { scaleRow, flag, savedFactor, saveFactor, steps, stepAt, savedSystem, saveSystem, SYSTEMS } from '../lib/scale.js';
   import Markdown from '../components/Markdown.svelte';
   import { scrollQuietly } from '../lib/stick.js';
@@ -842,9 +843,9 @@
           </div>
           <div class="notes-block" id="notes">
             {#if notesOpen}
-              {#each notesInOrder as para}<p class="notes" class:credit={CREDIT.test(para)}><Markdown text={para} /></p>{/each}
+              {#each notesInOrder as para}<p class="notes" class:credit={CREDIT.test(para)}><Markdown text={convertTemps(para, system)} /></p>{/each}
             {:else}
-              <p class="notes clamped" class:fade-end={notesClipped} bind:this={notesEl}><Markdown text={notesLead} /></p>
+              <p class="notes clamped" class:fade-end={notesClipped} bind:this={notesEl}><Markdown text={convertTemps(notesLead, system)} /></p>
             {/if}
           </div>
         {/if}
@@ -853,7 +854,7 @@
           {#if g.section}<h3 class="sect" data-sect={sectKey(g.section)}>{g.section}</h3>{/if}
           <ol role="list">
             {#each g.rows as s}
-              <li><span class="n fig"><span class="visually-hidden">{'Step '}</span>{recipe.steps.indexOf(s) + 1}</span><p><Markdown text={s.text} /></p></li>
+              <li><span class="n fig"><span class="visually-hidden">{'Step '}</span>{recipe.steps.indexOf(s) + 1}</span><p><Markdown text={convertTemps(s.text, system)} /></p></li>
             {/each}
           </ol>
         {/each}
@@ -935,7 +936,7 @@
 
 {#snippet ingredientList()}
   <Scale servings={recipe.servings} bind:factor bind:system />
-  {#if scaled || system !== 'written'}<p class="scale-note">{asWritten ? `As written shows the recipe’s own amounts; Show tidied shows them ${scaled ? 'scaled' : 'converted'}.` : 'Amounts and temperatures in the method are as written.'}</p>{/if}
+  {#if scaled || system !== 'written'}<p class="scale-note">{asWritten ? `As written shows the recipe’s own amounts; Show tidied shows them ${scaled ? 'scaled' : 'converted'}.` : 'Amounts in the method are as written.'}</p>{/if}
   {#each groups(recipe.ingredients) as g}
     <!-- A group in a block of its own, so its heading sticks only while its
          rows are passing under it. -->
