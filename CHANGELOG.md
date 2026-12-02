@@ -12,6 +12,12 @@ include breaking changes, and they're called out here.
   refused Sous's request ("response_format.json_schema.strict: Field
   required"). Sous now asks for strict structured output, and asks again
   without a temperature when a model refuses one.
+- A draft that names an item by its label where its id belongs (Claude
+  often writes "serve": "French omelette") no longer fails with "no node
+  makes French omelette, which is served".
+- A long recipe's draft has room to finish (32,000 tokens, up from
+  16,000); one cut off says so, and an answer that isn't JSON is reported
+  as the model's failure rather than "Sous can't reach its storage".
 
 ## [0.10.0] - 2026-12-01
 

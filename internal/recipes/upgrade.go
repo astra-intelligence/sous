@@ -219,7 +219,8 @@ func (u *Upgrader) generate(ctx context.Context, r Recipe, prev *StructureDraft,
 		out = []byte(b)
 	}
 	if err := json.Unmarshal(out, &d); err != nil {
-		return StructureDraft{}, fmt.Errorf("the graph model's answer wasn't the JSON asked for: %w", err)
+		// The model's failure, not Sous's: say so, rather than an internal error.
+		return StructureDraft{}, &ModelError{Err: fmt.Errorf("the graph model's answer wasn't the JSON asked for: %w", err)}
 	}
 	return d, nil
 }
@@ -286,8 +287,25 @@ func assemble(d StructureDraft, r Recipe) (GraphInput, []string) {
 		}
 		g.Items = append(g.Items, gi)
 	}
+	// A name that isn't one of the draft's ids may still mean one of its
+	// items: the same id written differently ("Beaten eggs" for
+	// beaten-eggs), or the item's label where its id belongs. Only an
+	// unknown name becomes a new intermediate.
+	bySlug, byLabel := map[string]string{}, map[string]string{}
+	for _, it := range d.Items { // in order, so the first of a clash wins
+		if id, ok := itemIDs[it.ID]; ok {
+			bySlug[graphSlug(it.ID)] = cmpOr(bySlug[graphSlug(it.ID)], id)
+		}
+	}
+	for _, it := range g.Items {
+		byLabel[strings.ToLower(it.Label)] = cmpOr(byLabel[strings.ToLower(it.Label)], it.ID)
+	}
 	ref := func(id string) string {
 		if v, ok := itemIDs[id]; ok {
+			return v
+		}
+		if v := cmpOr(bySlug[graphSlug(id)], byLabel[strings.ToLower(strings.TrimSpace(id))]); v != "" {
+			itemIDs[id] = v
 			return v
 		}
 		if len(g.Items) >= maxGraphItems {
