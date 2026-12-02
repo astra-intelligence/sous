@@ -165,18 +165,32 @@ func (c *Client) Generate(ctx context.Context, prompt string, schema any) ([]byt
 				Message struct {
 					Content string `json:"content"`
 				} `json:"message"`
+				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
 		}
-		err := c.post(ctx, "/openai/v1/chat/completions", map[string]any{
-			"model": c.GraphModel, "temperature": 0, "max_tokens": 16000,
-			"response_format": map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "step_graph", "schema": schema}},
+		// Outpost passes the request to whichever provider runs the llm.
+		// Anthropic's takes response_format only as strict json_schema, and
+		// its newer models refuse a temperature below 1: then ask again
+		// without one. Ollama ignores strict and keeps the temperature.
+		body := map[string]any{
+			"model": c.GraphModel, "temperature": 0, "max_tokens": 32000,
+			"response_format": map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "step_graph", "strict": true, "schema": schema}},
 			"messages":        []map[string]string{{"role": "user", "content": prompt + "\n\nAnswer with the JSON only."}},
-		}, &out)
+		}
+		err := c.post(ctx, "/openai/v1/chat/completions", body, &out)
+		var me *recipes.ModelError
+		if errors.As(err, &me) && strings.Contains(me.Error(), "400") && strings.Contains(me.Error(), "temperature") {
+			delete(body, "temperature")
+			err = c.post(ctx, "/openai/v1/chat/completions", body, &out)
+		}
 		if err != nil {
 			return nil, err
 		}
 		if len(out.Choices) == 0 {
 			return nil, fmt.Errorf("the graph model gave no answer")
+		}
+		if out.Choices[0].FinishReason == "length" {
+			return nil, &recipes.ModelError{Err: fmt.Errorf("the graph model's answer was cut off at its length limit")}
 		}
 		return []byte(out.Choices[0].Message.Content), nil
 	}

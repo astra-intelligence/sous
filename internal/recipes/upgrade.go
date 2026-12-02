@@ -123,11 +123,14 @@ type DraftNode struct {
 	Implied bool     `json:"implied" jsonschema:"true for an action the words assume but never state: a preheat, boiling water, chopping what the list says is chopped"`
 }
 
+// draftSchema is what the graph model answers to. It keeps to what strict
+// structured outputs accept (Anthropic's, through Outpost): every object
+// closed with additionalProperties false, no numeric or length limits.
 var draftSchema = map[string]any{
-	"type": "object", "required": []string{"items", "nodes", "serve"},
+	"type": "object", "required": []string{"items", "nodes", "serve"}, "additionalProperties": false,
 	"properties": map[string]any{
 		"items": map[string]any{"type": "array", "items": map[string]any{
-			"type": "object", "required": []string{"id", "kind", "label"},
+			"type": "object", "required": []string{"id", "kind", "label"}, "additionalProperties": false,
 			"properties": map[string]any{
 				"id":    map[string]any{"type": "string"},
 				"kind":  map[string]any{"type": "string", "enum": []string{"ingredient", "intermediate", "final"}},
@@ -135,7 +138,7 @@ var draftSchema = map[string]any{
 				"line":  map[string]any{"type": "integer"},
 			}}},
 		"nodes": map[string]any{"type": "array", "items": map[string]any{
-			"type": "object", "required": []string{"id", "step", "quote", "text", "inputs", "outputs", "implied"},
+			"type": "object", "required": []string{"id", "step", "quote", "text", "inputs", "outputs", "implied"}, "additionalProperties": false,
 			"properties": map[string]any{
 				"id":      map[string]any{"type": "string"},
 				"step":    map[string]any{"type": "integer"},
@@ -216,7 +219,8 @@ func (u *Upgrader) generate(ctx context.Context, r Recipe, prev *StructureDraft,
 		out = []byte(b)
 	}
 	if err := json.Unmarshal(out, &d); err != nil {
-		return StructureDraft{}, fmt.Errorf("the graph model's answer wasn't the JSON asked for: %w", err)
+		// The model's failure, not Sous's: say so, rather than an internal error.
+		return StructureDraft{}, &ModelError{Err: fmt.Errorf("the graph model's answer wasn't the JSON asked for: %w", err)}
 	}
 	return d, nil
 }
@@ -283,8 +287,25 @@ func assemble(d StructureDraft, r Recipe) (GraphInput, []string) {
 		}
 		g.Items = append(g.Items, gi)
 	}
+	// A name that isn't one of the draft's ids may still mean one of its
+	// items: the same id written differently ("Beaten eggs" for
+	// beaten-eggs), or the item's label where its id belongs. Only an
+	// unknown name becomes a new intermediate.
+	bySlug, byLabel := map[string]string{}, map[string]string{}
+	for _, it := range d.Items { // in order, so the first of a clash wins
+		if id, ok := itemIDs[it.ID]; ok {
+			bySlug[graphSlug(it.ID)] = cmpOr(bySlug[graphSlug(it.ID)], id)
+		}
+	}
+	for _, it := range g.Items {
+		byLabel[strings.ToLower(it.Label)] = cmpOr(byLabel[strings.ToLower(it.Label)], it.ID)
+	}
 	ref := func(id string) string {
 		if v, ok := itemIDs[id]; ok {
+			return v
+		}
+		if v := cmpOr(bySlug[graphSlug(id)], byLabel[strings.ToLower(strings.TrimSpace(id))]); v != "" {
+			itemIDs[id] = v
 			return v
 		}
 		if len(g.Items) >= maxGraphItems {
