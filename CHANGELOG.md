@@ -7,6 +7,12 @@ include breaking changes, and they're called out here.
 
 ## [Unreleased]
 
+### Fixed
+- Drafting step graphs with a Claude model as Outpost's LLM: Anthropic
+  refused Sous's request ("response_format.json_schema.strict: Field
+  required"). Sous now asks for strict structured output, and asks again
+  without a temperature when a model refuses one.
+
 ## [0.10.0] - 2026-12-01
 
 ### Added

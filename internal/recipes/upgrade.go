@@ -123,11 +123,14 @@ type DraftNode struct {
 	Implied bool     `json:"implied" jsonschema:"true for an action the words assume but never state: a preheat, boiling water, chopping what the list says is chopped"`
 }
 
+// draftSchema is what the graph model answers to. It keeps to what strict
+// structured outputs accept (Anthropic's, through Outpost): every object
+// closed with additionalProperties false, no numeric or length limits.
 var draftSchema = map[string]any{
-	"type": "object", "required": []string{"items", "nodes", "serve"},
+	"type": "object", "required": []string{"items", "nodes", "serve"}, "additionalProperties": false,
 	"properties": map[string]any{
 		"items": map[string]any{"type": "array", "items": map[string]any{
-			"type": "object", "required": []string{"id", "kind", "label"},
+			"type": "object", "required": []string{"id", "kind", "label"}, "additionalProperties": false,
 			"properties": map[string]any{
 				"id":    map[string]any{"type": "string"},
 				"kind":  map[string]any{"type": "string", "enum": []string{"ingredient", "intermediate", "final"}},
@@ -135,7 +138,7 @@ var draftSchema = map[string]any{
 				"line":  map[string]any{"type": "integer"},
 			}}},
 		"nodes": map[string]any{"type": "array", "items": map[string]any{
-			"type": "object", "required": []string{"id", "step", "quote", "text", "inputs", "outputs", "implied"},
+			"type": "object", "required": []string{"id", "step", "quote", "text", "inputs", "outputs", "implied"}, "additionalProperties": false,
 			"properties": map[string]any{
 				"id":      map[string]any{"type": "string"},
 				"step":    map[string]any{"type": "integer"},

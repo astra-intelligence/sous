@@ -167,11 +167,21 @@ func (c *Client) Generate(ctx context.Context, prompt string, schema any) ([]byt
 				} `json:"message"`
 			} `json:"choices"`
 		}
-		err := c.post(ctx, "/openai/v1/chat/completions", map[string]any{
+		// Outpost passes the request to whichever provider runs the llm.
+		// Anthropic's takes response_format only as strict json_schema, and
+		// its newer models refuse a temperature below 1: then ask again
+		// without one. Ollama ignores strict and keeps the temperature.
+		body := map[string]any{
 			"model": c.GraphModel, "temperature": 0, "max_tokens": 16000,
-			"response_format": map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "step_graph", "schema": schema}},
+			"response_format": map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "step_graph", "strict": true, "schema": schema}},
 			"messages":        []map[string]string{{"role": "user", "content": prompt + "\n\nAnswer with the JSON only."}},
-		}, &out)
+		}
+		err := c.post(ctx, "/openai/v1/chat/completions", body, &out)
+		var me *recipes.ModelError
+		if errors.As(err, &me) && strings.Contains(me.Error(), "400") && strings.Contains(me.Error(), "temperature") {
+			delete(body, "temperature")
+			err = c.post(ctx, "/openai/v1/chat/completions", body, &out)
+		}
 		if err != nil {
 			return nil, err
 		}
