@@ -316,10 +316,13 @@ func assemble(d StructureDraft, r Recipe) (GraphInput, []string) {
 		g.Items = append(g.Items, GraphItem{ID: v, Kind: "intermediate", Label: oneLine(strings.ReplaceAll(cmpOr(id, v), "-", " "), 200)})
 		return v
 	}
+	before := len(g.Items)
 	g.ServeItemID = ref(d.Serve)
+	invented := len(g.Items) > before
+	serveKind := ""
 	for i := range g.Items {
 		if g.Items[i].ID == g.ServeItemID {
-			g.Items[i].Kind = "final"
+			serveKind, g.Items[i].Kind = g.Items[i].Kind, "final"
 		}
 	}
 
@@ -363,7 +366,55 @@ func assemble(d StructureDraft, r Recipe) (GraphInput, []string) {
 		}
 		g.Nodes = append(g.Nodes, node)
 	}
+	reserve(&g, invented, serveKind)
 	return g, missed
+}
+
+// reserve points what's served at the dish the nodes actually finish with
+// when the draft named it some other way: a description ("Lemon almond
+// butter cake with whipped cream on the side"), or an item a later step
+// still uses. If what was named isn't made, or is used again, and exactly
+// one thing is made and never used, that's what goes to the table. The
+// name it gave is dropped when Sous made it up for the serve alone, and
+// otherwise goes back to the kind it had.
+func reserve(g *GraphInput, invented bool, kind string) {
+	made, used := map[string]bool{}, map[string]bool{}
+	for _, n := range g.Nodes {
+		for _, id := range n.Outputs {
+			made[id] = true
+		}
+		for _, id := range n.Inputs {
+			used[id] = true
+		}
+	}
+	s := g.ServeItemID
+	if made[s] && !used[s] {
+		return
+	}
+	var loose []string
+	for _, it := range g.Items {
+		if it.Kind != "ingredient" && it.ID != s && made[it.ID] && !used[it.ID] {
+			loose = append(loose, it.ID)
+		}
+	}
+	if len(loose) != 1 {
+		return
+	}
+	g.ServeItemID = loose[0]
+	items := g.Items[:0]
+	for _, it := range g.Items {
+		switch it.ID {
+		case s:
+			if invented && !made[s] && !used[s] {
+				continue
+			}
+			it.Kind = cmpOr(strings.Replace(kind, "final", "intermediate", 1), "intermediate")
+		case loose[0]:
+			it.Kind = "final"
+		}
+		items = append(items, it)
+	}
+	g.Items = items
 }
 
 func cmpOr(vals ...string) string {

@@ -7,6 +7,12 @@ include breaking changes, and they're called out here.
 
 ## [Unreleased]
 
+### Fixed
+- A draft that names the served dish some other way (a description such as
+  "Lemon almond butter cake with whipped cream on the side", or an item a
+  later step still uses) serves the one thing its steps finish with,
+  instead of failing with "no node makes …, which is served".
+
 ## [0.10.1] - 2026-12-02
 
 ### Fixed
