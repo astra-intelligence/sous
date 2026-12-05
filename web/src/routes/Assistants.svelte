@@ -340,7 +340,7 @@
     min-width: 12rem;
     padding: 0 calc(var(--space-3) + 24px) 0 var(--space-3);
     border: 2px solid var(--ink);
-    border-radius: 3px;
+    border-radius: var(--radius);
     background: var(--ticket);
     cursor: pointer;
   }
@@ -459,7 +459,7 @@
     overflow-wrap: anywhere;
     background: var(--ticket-press);
     padding: 1px 4px;
-    border-radius: 2px;
+    border-radius: calc(var(--radius) * 2 / 3);
   }
   /* A set-up is copied as it stands, so it's set as code: the one place
      Sous uses a monospace. */
@@ -473,7 +473,7 @@
   }
   pre {
     margin: 0;
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-family: var(--mono);
     font-size: 0.8125rem;
     line-height: 1.5;
     white-space: pre;
