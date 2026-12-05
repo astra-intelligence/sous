@@ -399,7 +399,7 @@
     padding: var(--space-2) var(--space-4);
     padding-top: max(var(--space-2), env(safe-area-inset-top));
     background: var(--ticket);
-    border-bottom: 1px solid var(--perf);
+    border-bottom: var(--line) solid var(--perf);
   }
   .title {
     flex: 1;
@@ -481,7 +481,7 @@
     display: flex;
     justify-content: space-between;
     padding-bottom: var(--space-2);
-    border-bottom: 3px solid var(--ink);
+    border-bottom: calc(var(--line) * 3) solid var(--ink);
   }
   .sheet-done {
     display: none;
@@ -534,7 +534,7 @@
     align-items: start;
     text-align: left;
     border: 0;
-    border-bottom: 1.5px dashed var(--ticket-press);
+    border-bottom: calc(var(--line) * 1.5) dashed var(--ticket-press);
     background: none;
     padding: var(--space-3) var(--space-1);
     font-size: calc(var(--rem) * 1.125);
@@ -550,7 +550,7 @@
     place-items: center;
     width: 26px;
     height: 26px;
-    border: 2px solid var(--ink);
+    border: max(var(--line) * 2, 1px) solid var(--ink);
     border-radius: min(var(--radius), 4px); /* round, it would read as a radio */
     margin-top: -1px;
   }
@@ -773,8 +773,8 @@
     color: var(--red);
   }
   .timer-btn :global(svg) {
-    width: 22px;
-    height: 22px;
+    width: calc(var(--op-icon-size, 15px) * 22 / 15);
+    height: calc(var(--op-icon-size, 15px) * 22 / 15);
   }
   /* The end card: the last ticket of the cook. The check draws itself in as
      the ticket fires, the one moment cook mode allows itself. */
@@ -830,7 +830,7 @@
     border: 0;
     text-align: left;
     color: var(--ink-2);
-    transition: background-color 160ms;
+    transition: background-color var(--op-duration-fast, 160ms) var(--op-ease, ease);
   }
   .next:hover {
     background: var(--ticket-press);
@@ -869,7 +869,7 @@
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
     background: var(--ticket);
-    border-bottom: 3px solid var(--ink);
+    border-bottom: calc(var(--line) * 3) solid var(--ink);
   }
   .leaving p {
     flex: 1 1 16rem;
@@ -900,7 +900,7 @@
     padding: var(--space-3) var(--space-4);
     padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
     background: var(--ticket);
-    border-top: 1px solid var(--perf);
+    border-top: var(--line) solid var(--perf);
   }
   .big {
     min-height: calc(var(--control) * 72 / 44);
@@ -989,13 +989,13 @@
       visibility: hidden;
       transform: translateY(16px);
       opacity: 0;
-      transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out), visibility 0s 200ms;
+      transition: opacity var(--op-duration, 200ms) var(--ease-out), transform var(--op-duration, 200ms) var(--ease-out), visibility 0s var(--op-duration, 200ms);
     }
     .ingredients.open {
       visibility: visible;
       opacity: 1;
       transform: none;
-      transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+      transition: opacity var(--op-duration, 200ms) var(--ease-out), transform var(--op-duration, 200ms) var(--ease-out);
     }
     .ing-head {
       position: sticky;
