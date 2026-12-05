@@ -133,7 +133,7 @@
     {/if}
     {#if session.outpost}
       <p class="note">
-        Under Outpost an assistant signs in with an access token. On the machine running Outpost, run <code>outpost token create {username ?? '&lt;username&gt;'} --name &lt;assistant&gt; --app sous</code> and put the token it prints in place of <code>{token}</code> in the set-up. The token can do anything you can in Sous, so revoke it with <code>outpost token revoke &lt;id&gt;</code> if you stop using the assistant.
+        Under Outpost an assistant signs in with an access token. On the machine running Outpost, run <code>outpost token create {username ?? '<username>'} --name &lt;assistant&gt; --app sous</code> and put the token it prints in place of <code>{token}</code> in the set-up. The token can do anything you can in Sous, so revoke it with <code>outpost token revoke &lt;id&gt;</code> if you stop using the assistant.
       </p>
     {:else if local}
       <p class="note strong">These set-ups only work on this machine. For an assistant on another computer, open Sous at its tailnet address and copy them from there.</p>
