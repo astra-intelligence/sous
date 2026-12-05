@@ -138,10 +138,10 @@
     gap: var(--space-3);
   }
   .looks {
-    min-height: 44px;
+    min-height: var(--control);
   }
   .fix {
-    min-height: 44px;
+    min-height: var(--control);
     padding: 0;
     border: 0;
     background: none;

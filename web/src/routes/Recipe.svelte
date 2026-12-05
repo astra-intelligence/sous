@@ -1448,7 +1448,7 @@
   }
   .scale-note {
     margin: var(--space-2) 0 0;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--ink-3);
   }
   .unscaled {
@@ -1839,7 +1839,7 @@
     display: inline-flex;
     gap: var(--space-2);
     align-items: center;
-    min-height: 44px;
+    min-height: var(--control);
     margin-top: var(--space-4);
     color: var(--ink-2);
     font-size: var(--ui);
