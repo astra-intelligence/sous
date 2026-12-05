@@ -26,13 +26,17 @@ function followTheme() {
   if (colour) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colour);
 }
 
-// A computed colour as #rrggbb: rgb() as most are, or color(srgb …) as a
-// mixed one is.
+// A computed colour as #rrggbb. It is painted and read back rather than
+// parsed, because a theme may give oklch(), lab() or lch(), and a computed
+// colour stays in the space it was written in.
 function hex(c) {
-  const n = c.match(/[\d.]+/g)?.slice(0, 3).map(Number);
-  if (!n || n.length < 3) return null;
-  const k = c.startsWith('color(') ? 255 : 1;
-  return '#' + n.map((v) => Math.round(v * k).toString(16).padStart(2, '0')).join('');
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = c;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+  if (!a) return null;
+  return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
 }
 
 followTheme();
