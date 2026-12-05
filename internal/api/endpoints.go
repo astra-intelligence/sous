@@ -141,7 +141,7 @@ func (a *api) endpoints() []endpoint {
 		{Method: "GET", Path: "/v1/openapi.json", OpID: "getOpenAPI",
 			Summary: "This document",
 			Resp:    openapiPayload, Handle: a.openapi},
-	}, a.mealEndpoints()...)
+	}, slices.Concat(a.mealEndpoints(), a.graphEndpoints(), a.upgradeEndpoints())...)
 }
 
 // New returns the handler for every /v1 route, registered from the route
@@ -293,8 +293,8 @@ func (a *api) previewImport(w http.ResponseWriter, r *http.Request, c identity.C
 }
 
 // importRecipe is a capture: the link read and saved in one call. url is
-// absolute only through the gateway, where the token's aud has already
-// matched the Host, and the portal gives the scheme.
+// absolute only through the gateway, which preserves the browser's Host, and
+// the portal gives the scheme.
 func (a *api) importRecipe(w http.ResponseWriter, r *http.Request, c identity.Caller) error {
 	if a.d.Importer == nil {
 		writeErrorFor(w, true, http.StatusServiceUnavailable, "unavailable", "importing from links is not available")

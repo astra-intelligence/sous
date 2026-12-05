@@ -5,7 +5,7 @@
   import { go, link } from '../lib/router.svelte.js';
   import { session, asPerson, toast } from '../lib/session.svelte.js';
   import { isOffline } from '../lib/net.svelte.js';
-  import { byDay, clockAt, whenAt, span, isoToZoned, zonedToISO, holdPlace, lanes, dayKey, dayWord, mealWord, problemText, deviceZone, itemsOf, withItem, withoutItem, restoreItem, moveItemBy, addRecipe } from '../lib/meals.js';
+  import { byDay, clockAt, whenAt, span, isoToZoned, zonedToISO, holdPlace, lanes, dayKey, dayWord, mealWord, problemText, deviceZone, itemsOf, withItem, withoutItem, restoreItem, moveItemBy, addRecipe, equipName } from '../lib/meals.js';
   import { personName } from '../lib/format.js';
   import LateFixes from '../components/LateFixes.svelte';
 
@@ -46,6 +46,18 @@
     }
   }
   load();
+
+  // Each dish's step graph, for the menu to say which are ready. Quiet:
+  // nothing shows when step graphs aren't set up.
+  let graphs = $state(null);
+  api.graphs().then((o) => (graphs = o.upgrades.labels ? o : null), () => {});
+  const graphOf = (recipeId) => graphs?.items.find((r) => r.recipe_id === recipeId) ?? null;
+  function graphNote(recipeId) {
+    const g = graphOf(recipeId);
+    if (g?.status === 'stale') return 'Step graph · the words have changed';
+    return g?.review_count ? 'Step graph · actions to check' : null;
+  }
+  const ungraphed = $derived(graphs && meal ? meal.items.filter((it) => !graphOf(it.recipe_id)).length : 0);
 
   const tz = $derived(meal?.timezone ?? 'UTC');
 
@@ -412,9 +424,15 @@
                   {#if guessedStep.has(it.id)}
                     <a class="it-note" href="/r/{it.recipe_id}/edit?timing={guessedStep.get(it.id)}" use:link>Times guessed from the words · Set its timing<ChevronRight size={16} aria-hidden="true" /></a>
                   {/if}
+                  {#if graphNote(it.recipe_id)}
+                    <a class="it-note" href="/r/{it.recipe_id}/graph" use:link>{graphNote(it.recipe_id)}<ChevronRight size={16} aria-hidden="true" /></a>
+                  {/if}
                 </li>
               {/each}
             </ol>
+            {#if ungraphed}
+              <a class="it-note graphs-note" href="/graphs" use:link>{ungraphed === 1 ? '1 dish has' : `${ungraphed} dishes have`} no step graph yet<ChevronRight size={16} aria-hidden="true" /></a>
+            {/if}
           {:else}
             <p class="hint">Add the dishes you’re making. Each recipe’s steps are laid out in time around your kitchen.</p>
           {/if}
@@ -549,7 +567,7 @@
                   <p class="meta">
                     {#if t.recipe_title}<span>{t.recipe_title}{t.step ? ` · step ${t.step}` : ''}</span>{/if}
                     <span>{span(t.minutes)}{t.estimated ? ' (guessed)' : ''}</span>
-                    {#if t.oven}<span>{t.oven}{t.oven_temp ? ` ${t.oven_temp}°F` : ''}</span>{:else if t.equipment}<span>{t.equipment}</span>{/if}
+                    {#if t.oven}<span>{t.oven}{t.oven_temp ? ` ${t.oven_temp}°F` : ''}</span>{:else if t.equipment}<span>{equipName(t.equipment)}</span>{/if}
                     {#if t.hands_on && t.minutes}<span class="hands"><Hand size={14} aria-hidden="true" />hands-on</span>{/if}
                     {#if t.planned_for}<span class="flag">{t.status === 'missed' ? `make-ahead, was for ${dayWord(t.planned_for, tz, now)} ${clockAt(t.planned_for, tz)}` : movedFrom(t)}</span>{/if}
                   </p>

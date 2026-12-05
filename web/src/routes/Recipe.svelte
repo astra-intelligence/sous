@@ -1,6 +1,6 @@
 <script>
   import { tick } from 'svelte';
-  import { ArrowLeft, Heart, Bookmark, Pencil, ExternalLink, ChevronUp, ArrowDown, ArrowUp } from '@lucide/svelte';
+  import { ArrowLeft, Heart, Bookmark, Pencil, ExternalLink, ChevronUp, ArrowDown, ArrowUp, Network } from '@lucide/svelte';
   import { link, go } from '../lib/router.svelte.js';
   import { api } from '../lib/api.js';
   import { session, asPerson, patchSummary, toast, refreshIndex } from '../lib/session.svelte.js';
@@ -9,14 +9,49 @@
   import { amount, ago, personName, webLink } from '../lib/format.js';
   import Plate from '../components/Plate.svelte';
   import Facts from '../components/Facts.svelte';
+  import Scale from '../components/Scale.svelte';
+  import { convertTemps } from '../lib/temps.js';
+  import { scaleRow, flag, savedFactor, saveFactor, steps, stepAt, savedSystem, saveSystem, SYSTEMS } from '../lib/scale.js';
   import Markdown from '../components/Markdown.svelte';
+  import DraftGraph from '../components/DraftGraph.svelte';
   import { scrollQuietly } from '../lib/stick.js';
   import { labelledFigures } from '../lib/markdown.js';
 
   let { id } = $props();
   let recipe = $state(null);
+  // The recipe's step graph, if it has one: fetched quietly, so a recipe
+  // read offline or without a graph shows nothing extra.
+  let graph = $state(null);
+  // Without one, whether Sous can draft it itself: then the page offers to.
+  let canDraft = $state(false);
+  let drafter = $state(null);
+  $effect(() => {
+    canDraft = false;
+    if (!recipe?.id || recipe.deleted_at || isOffline()) return;
+    api.recipeGraph(recipe.id).then(
+      (v) => (graph = v),
+      (err) => {
+        graph = null;
+        if (err.status === 404 && recipe.steps?.length)
+          api.graphs().then((o) => (canDraft = !!o.upgrades?.graph_model), () => (canDraft = false));
+      },
+    );
+  });
   let error = $state(null);
   let asWritten = $state(false);
+  // How far the ingredients are scaled: kept for the tab, so cook mode
+  // reads the same amounts.
+  let factor = $state(savedFactor(id));
+  $effect(() => saveFactor(id, factor));
+  const scaled = $derived(Math.abs(factor - 1) > 1e-9);
+  // The units the amounts read in: this device's preference, kept.
+  let system = $state(savedSystem());
+  $effect(() => saveSystem(system));
+  function stepScale(by) {
+    const list = steps(recipe.servings);
+    const at = stepAt(list, factor);
+    factor = list[Math.min(list.length - 1, Math.max(0, at + by))].factor;
+  }
 
   const load = () =>
     getRecipe(id).then(
@@ -535,6 +570,8 @@
       return;
     }
     asWritten;
+    factor;
+    system;
     colCookShown;
     measureBelow();
     const ro = new ResizeObserver(measureBelow);
@@ -658,6 +695,8 @@
     ['F', 'Favorite, or not'],
     ['W', 'Want to cook, or not'],
     ['A', 'Show the ingredients as written, or tidied'],
+    ['− +', 'Scale the ingredients down or up'],
+    ['U', 'Units: as written, metric or US'],
     ...(tabbed ? [['I', 'The Ingredients tab'], ['M', 'The Method tab']] : []),
     ['?', 'This list'],
   ]);
@@ -670,6 +709,9 @@
     else if (k === 'e') go(`/r/${id}/edit`);
     else if ((k === 'f' || k === 'w') && !isOffline()) toggle(k === 'f' ? 'favorite' : 'want_to_cook', true);
     else if (k === 'a') asWritten = !asWritten;
+    else if (k === 'u') system = SYSTEMS[(SYSTEMS.indexOf(system) + 1) % SYSTEMS.length];
+    else if (e.key === '-' || e.key === '_') stepScale(-1);
+    else if (e.key === '+' || e.key === '=') stepScale(1);
     else if (tabbed && (k === 'i' || k === 'm')) show(k === 'i' ? 'ingredients' : 'method', true);
     else if (e.key === '?') keysDialog?.showModal();
     else return;
@@ -813,9 +855,9 @@
           </div>
           <div class="notes-block" id="notes">
             {#if notesOpen}
-              {#each notesInOrder as para}<p class="notes" class:credit={CREDIT.test(para)}><Markdown text={para} /></p>{/each}
+              {#each notesInOrder as para}<p class="notes" class:credit={CREDIT.test(para)}><Markdown text={convertTemps(para, system)} /></p>{/each}
             {:else}
-              <p class="notes clamped" class:fade-end={notesClipped} bind:this={notesEl}><Markdown text={notesLead} /></p>
+              <p class="notes clamped" class:fade-end={notesClipped} bind:this={notesEl}><Markdown text={convertTemps(notesLead, system)} /></p>
             {/if}
           </div>
         {/if}
@@ -824,7 +866,7 @@
           {#if g.section}<h3 class="sect" data-sect={sectKey(g.section)}>{g.section}</h3>{/if}
           <ol role="list">
             {#each g.rows as s}
-              <li><span class="n fig"><span class="visually-hidden">{'Step '}</span>{recipe.steps.indexOf(s) + 1}</span><p><Markdown text={s.text} /></p></li>
+              <li><span class="n fig"><span class="visually-hidden">{'Step '}</span>{recipe.steps.indexOf(s) + 1}</span><p><Markdown text={convertTemps(s.text, system)} /></p></li>
             {/each}
           </ol>
         {/each}
@@ -852,6 +894,12 @@
           {/if}
         {/if}
 
+        {#if graph}
+          <a class="graph-line" href="/r/{recipe.id}/graph" use:link>Step graph · {graph.graph.status === 'verified' ? 'verified' : graph.graph.status === 'stale' ? 'the words have changed' : graph.review_count ? 'actions to check' : 'ready to accept'}</a>
+        {:else if canDraft && !recipe.deleted_at}
+          <button class="graph-line draft-graph" aria-haspopup="dialog" onclick={() => drafter?.show()}><Network size={16} aria-hidden="true" />Draft a step graph</button>
+        {/if}
+        {#if canDraft}<DraftGraph bind:this={drafter} {recipe} onsaved={(v) => (graph = v)} />{/if}
         <p class="colophon">
           {#if recipe.created_by === '_sous'}A sample recipe that came with Sous{:else}Added by {person(recipe.created_by)} {ago(recipe.created_at)}{/if}{#if recipe.updated_at !== recipe.created_at}, last edited by {person(recipe.updated_by)} {ago(recipe.updated_at)}{/if}.
         </p>
@@ -902,6 +950,8 @@
 </dialog>
 
 {#snippet ingredientList()}
+  <Scale servings={recipe.servings} bind:factor bind:system />
+  {#if scaled || system !== 'written'}<p class="scale-note">{asWritten ? `As written shows the recipe’s own amounts; Show tidied shows them ${scaled ? 'scaled' : 'converted'}.` : 'Amounts in the method are as written.'}</p>{/if}
   {#each groups(recipe.ingredients) as g}
     <!-- A group in a block of its own, so its heading sticks only while its
          rows are passing under it. -->
@@ -912,9 +962,10 @@
         {#if asWritten}
           <li class="raw">{i.raw}</li>
         {:else}
+          {@const s = scaleRow(i, factor, system)}
           <li>
-            <span class="amt fig">{amount(i)}</span>
-            <span class="item">{i.item}{#if i.note}<span class="note">, {i.note}</span>{/if}</span>
+            <span class="amt fig">{amount(s)}</span>
+            <span class="item">{i.item}{#if s.note}<span class="note">, {s.note}</span>{/if}{#if flag(i, factor, system)}<span class="unscaled">, {flag(i, factor, system)}</span>{/if}</span>
           </li>
         {/if}
       {/each}
@@ -1395,6 +1446,15 @@
     text-underline-offset: 0.2em;
     padding: 0;
   }
+  .scale-note {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-sm);
+    color: var(--ink-3);
+  }
+  .unscaled {
+    color: var(--ink-3);
+    font-style: italic;
+  }
   .as-written:hover {
     color: var(--red);
     text-decoration-color: var(--red);
@@ -1776,6 +1836,28 @@
       transition: none;
       animation: none;
     }
+  }
+  .graph-line {
+    display: inline-flex;
+    gap: var(--space-2);
+    align-items: center;
+    min-height: var(--control);
+    margin-top: var(--space-4);
+    color: var(--ink-2);
+    font-size: var(--ui);
+  }
+  .draft-graph {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--ui);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .draft-graph:hover {
+    color: var(--ink);
   }
   .colophon {
     margin-top: var(--space-7);
