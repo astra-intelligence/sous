@@ -16,9 +16,14 @@ export function quantity(n) {
 
 const PLURAL = { cup: 'cups', pinch: 'pinches', dash: 'dashes', clove: 'cloves', can: 'cans', stick: 'sticks', sprig: 'sprigs', bunch: 'bunches', slice: 'slices', package: 'packages', head: 'heads' };
 
+// Metric is written in decimals: 1.5 kg, not 1½ kg.
+const DECIMAL = new Set(['g', 'kg', 'ml', 'l']);
+const decimal = (n) => String(Math.round(n * 100) / 100);
+
 export function amount(i) {
   if (i.quantity == null) return '';
-  const q = i.quantity_max != null ? `${quantity(i.quantity)}–${quantity(i.quantity_max)}` : quantity(i.quantity);
+  const fig = DECIMAL.has(i.unit) ? decimal : quantity;
+  const q = i.quantity_max != null ? `${fig(i.quantity)}–${fig(i.quantity_max)}` : fig(i.quantity);
   if (!i.unit) return q;
   const many = (i.quantity_max ?? i.quantity) > 1;
   return `${q} ${many && PLURAL[i.unit] ? PLURAL[i.unit] : i.unit}`;
