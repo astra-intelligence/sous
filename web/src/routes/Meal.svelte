@@ -638,7 +638,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: 44px;
+    min-height: var(--control);
     color: var(--ink-2);
     font-size: var(--ui);
     font-weight: 600;
@@ -701,7 +701,7 @@
     border: 1.5px solid var(--ink-3);
     border-radius: min(var(--radius), 4px); /* a keycap, even where the theme rounds */
     font-family: inherit;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 700;
     line-height: 1.4;
     text-align: center;
@@ -718,12 +718,12 @@
     font-weight: 700;
   }
   .lands .fig {
-    font-size: 2rem;
+    font-size: calc(var(--rem) * 2);
     color: var(--red);
   }
   h1 {
     font-size: var(--title-xl);
-    font-weight: 800;
+    font-weight: var(--weight-head);
     line-height: 1.04;
   }
   .panel {
@@ -760,7 +760,7 @@
     color: var(--ink-2);
   }
   .cook {
-    min-height: 52px;
+    min-height: calc(var(--control) * 52 / 44);
     padding: 0 var(--space-5);
   }
   .facts {
@@ -776,7 +776,7 @@
   }
   .facts dd {
     margin: var(--space-1) 0 0;
-    font-size: 2.25rem;
+    font-size: calc(var(--rem) * 2.25);
   }
   .late-block {
     padding-top: var(--space-3);
@@ -828,8 +828,8 @@
   .it-title {
     display: flex;
     align-items: center;
-    min-height: 44px;
-    font-weight: 700;
+    min-height: var(--control);
+    font-weight: var(--weight-title);
     color: inherit;
     text-decoration: none;
   }
@@ -849,8 +849,8 @@
   .icon {
     display: inline-grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--control);
+    height: var(--control);
     padding: 0;
     border: 0;
     border-radius: var(--radius);
@@ -873,7 +873,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    min-height: 44px;
+    min-height: var(--control);
     padding: 0;
     border: 0;
     background: none;
@@ -913,7 +913,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: 44px;
+    min-height: var(--control);
     font-size: var(--ui);
     font-weight: 600;
     color: var(--ink-2);
@@ -923,7 +923,7 @@
     color: var(--red);
   }
   select {
-    min-height: 44px;
+    min-height: var(--control);
     max-width: 100%;
     font-size: max(16px, var(--ui));
     font-weight: 600;
@@ -936,7 +936,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: 44px;
+    min-height: var(--control);
     margin-top: var(--space-1);
     font-size: var(--ui);
     font-weight: 600;
@@ -960,7 +960,7 @@
   .add input,
   .field input {
     flex: 1;
-    min-height: 44px;
+    min-height: var(--control);
     border: 0;
     background: transparent;
     font-size: max(16px, var(--read));
@@ -976,7 +976,7 @@
   }
   .matches button {
     width: 100%;
-    min-height: 44px;
+    min-height: var(--control);
     text-align: left;
     padding: 0 var(--space-2);
     border: 0;
@@ -1040,7 +1040,7 @@
     gap: var(--space-1) var(--space-4);
   }
   .plan-head .hint {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
   }
   .warnings {
     list-style: none;
@@ -1055,7 +1055,7 @@
     grid-template-columns: 18px minmax(0, 1fr) 16px;
     gap: var(--space-2);
     align-items: start;
-    min-height: 44px;
+    min-height: var(--control);
     padding: var(--space-2) var(--space-1);
     border: 0;
     border-radius: var(--radius);
@@ -1093,7 +1093,7 @@
   .axis span {
     position: absolute;
     transform: translateX(-50%);
-    font-size: 0.75rem;
+    font-size: max(0.75rem, var(--rem) * 0.75);
     font-weight: 700;
     color: var(--ink-3);
     white-space: nowrap;
@@ -1106,7 +1106,7 @@
     border-bottom: 1px solid var(--ticket-press);
   }
   .lane-name {
-    font-size: 0.8125rem;
+    font-size: var(--small);
     font-weight: 700;
     color: var(--ink-2);
     line-height: var(--row);
@@ -1141,7 +1141,7 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-size: 0.8125rem;
+    font-size: var(--small);
     font-weight: 700;
     line-height: calc(var(--row) - 4px);
     color: var(--ink);
@@ -1177,7 +1177,7 @@
   .bar-out {
     position: absolute;
     margin-top: 2px;
-    font-size: 0.8125rem;
+    font-size: var(--small);
     font-weight: 700;
     line-height: calc(var(--row) - 4px);
     color: var(--ink-2);
@@ -1208,7 +1208,7 @@
     align-items: baseline;
   }
   .oven-lines .fig {
-    font-size: 1.25rem;
+    font-size: calc(var(--rem) * 1.25);
     color: var(--ink);
   }
   .chart-now {
@@ -1224,7 +1224,7 @@
     gap: var(--space-2);
     margin-top: var(--space-2);
     margin-left: var(--lane-name);
-    font-size: 0.8125rem;
+    font-size: var(--small);
     color: var(--ink-2);
   }
   .key {
@@ -1279,7 +1279,7 @@
     transition: background-color 600ms var(--ease-out);
   }
   .task .when {
-    font-size: 1.5rem;
+    font-size: calc(var(--rem) * 1.5);
     padding-top: 1px;
   }
   .text {
@@ -1337,19 +1337,19 @@
   }
   .now-rule .fig {
     width: 5.5rem;
-    font-size: 1.125rem;
+    font-size: calc(var(--rem) * 1.125);
     letter-spacing: 0;
   }
   .pin {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 44px;
+    min-height: var(--control);
     padding: 0 var(--space-2);
     border: 0;
     border-radius: var(--radius);
     background: none;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-weight: 700;
     color: var(--ink-3);
   }
@@ -1384,7 +1384,7 @@
   .o-racks {
     margin-left: var(--space-2);
     font-weight: 600;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--ink-3);
   }
   .oven ul,
@@ -1411,7 +1411,7 @@
   }
   .o-temp,
   .serving .fig {
-    font-size: 1.375rem;
+    font-size: calc(var(--rem) * 1.375);
   }
   .o-what,
   .dish,
@@ -1434,7 +1434,7 @@
   }
   .was-at {
     display: block;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
   }
   .dish.none {
     color: var(--ink-3);
@@ -1474,13 +1474,13 @@
       grid-template-columns: 1fr;
     }
     .facts dd {
-      font-size: 1.875rem;
+      font-size: calc(var(--rem) * 1.875);
     }
     .task {
       grid-template-columns: 4.5rem minmax(0, 1fr) auto;
     }
     .task .when {
-      font-size: 1.25rem;
+      font-size: calc(var(--rem) * 1.25);
     }
     .now-rule .fig {
       width: 4.5rem;
@@ -1532,7 +1532,7 @@
     }
     .task .when {
       grid-column: 1;
-      font-size: 1.125rem;
+      font-size: calc(var(--rem) * 1.125);
     }
     .task .body {
       grid-column: 1;

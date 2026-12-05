@@ -200,7 +200,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    min-height: 44px;
+    min-height: var(--control);
     padding: 0 var(--space-3);
     border: 2px solid var(--ink);
     border-radius: 3px;
@@ -230,14 +230,14 @@
   .p {
     font-weight: 400;
     color: var(--ink-3);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
   .opt[aria-pressed='true'] .p {
     color: var(--red);
   }
   .else {
-    min-height: 44px;
+    min-height: var(--control);
     padding: 0;
     border: 0;
     background: none;
@@ -255,7 +255,7 @@
   }
   .num input {
     width: 5rem;
-    min-height: 44px;
+    min-height: var(--control);
     font: inherit;
     font-size: max(16px, var(--read));
     font-variant-numeric: tabular-nums;
@@ -269,7 +269,7 @@
     border-bottom-color: var(--red);
   }
   select {
-    min-height: 44px;
+    min-height: var(--control);
     font: inherit;
     font-size: max(16px, var(--read));
     border: 0;

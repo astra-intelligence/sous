@@ -240,7 +240,7 @@
   }
   h1 {
     font-size: var(--title-l);
-    font-weight: 800;
+    font-weight: var(--weight-head);
   }
   .lede {
     margin-top: var(--space-2);
@@ -278,7 +278,7 @@
     gap: var(--space-1);
   }
   .counts .fig {
-    font-size: 2.25rem;
+    font-size: calc(var(--rem) * 2.25);
   }
   .counts .of {
     color: var(--ink-2);
@@ -288,7 +288,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    min-height: 44px;
+    min-height: var(--control);
     color: var(--ink-2);
   }
   .all {
@@ -296,7 +296,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: 44px;
+    min-height: var(--control);
     color: var(--ink-2);
   }
   .panel {
@@ -354,7 +354,7 @@
   }
   .t {
     font-size: var(--title-m);
-    font-weight: 700;
+    font-weight: var(--weight-title);
   }
   .sub {
     color: var(--ink-2);
@@ -386,7 +386,7 @@
     color: var(--ink-2);
   }
   .save-bar .btn {
-    min-height: 52px;
+    min-height: calc(var(--control) * 52 / 44);
   }
   .g-foot {
     display: flex;
@@ -405,7 +405,7 @@
     background: var(--ticket);
   }
   .badge {
-    font-size: 0.8125rem;
+    font-size: var(--small);
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;

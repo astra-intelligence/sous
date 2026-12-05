@@ -407,7 +407,7 @@
   }
   .name {
     font-size: var(--title-m);
-    font-weight: 800;
+    font-weight: var(--weight-head);
     letter-spacing: -0.01em;
     line-height: 1.2;
     white-space: nowrap;
@@ -428,8 +428,8 @@
     display: grid;
     place-items: center;
     flex: none;
-    width: 56px;
-    height: 56px;
+    width: calc(var(--control) * 56 / 44);
+    height: calc(var(--control) * 56 / 44);
     border: 0;
     border-radius: var(--radius);
     background: none;
@@ -439,12 +439,12 @@
   }
   /* Timer controls are reached across the counter with a wet hand. */
   .icon-btn.small {
-    width: 52px;
-    height: 52px;
+    width: calc(var(--control) * 52 / 44);
+    height: calc(var(--control) * 52 / 44);
   }
   .ing-toggle {
     display: none;
-    min-height: 52px;
+    min-height: calc(var(--control) * 52 / 44);
   }
   /* What's left to gather, not the total: it says so. A count, not a live
      thing, so no red. */
@@ -453,7 +453,7 @@
     color: var(--ink-2);
   }
   .left .fig {
-    font-size: 1.125rem;
+    font-size: calc(var(--rem) * 1.125);
     font-weight: 800;
   }
   .left.all {
@@ -522,12 +522,12 @@
   }
   .ingredients h3 {
     font-size: var(--ui);
-    font-weight: 800;
+    font-weight: var(--weight-head);
     margin: var(--space-4) 0 0;
   }
   .ing {
     width: 100%;
-    min-height: 56px;
+    min-height: calc(var(--control) * 56 / 44);
     display: grid;
     grid-template-columns: 26px 4.5rem 1fr;
     gap: var(--space-3);
@@ -537,7 +537,7 @@
     border-bottom: 1.5px dashed var(--ticket-press);
     background: none;
     padding: var(--space-3) var(--space-1);
-    font-size: 1.125rem;
+    font-size: calc(var(--rem) * 1.125);
     line-height: 1.35;
   }
   @media (hover: hover) {
@@ -555,7 +555,7 @@
     margin-top: -1px;
   }
   .amt {
-    font-size: 1.25rem;
+    font-size: calc(var(--rem) * 1.25);
     padding-top: 1px;
   }
   .note {
@@ -610,7 +610,7 @@
     display: none;
   }
   .timed .t-clock {
-    font-size: 1.875rem;
+    font-size: calc(var(--rem) * 1.875);
   }
   /* The lane is held under the rail while a long step scrolls, so a running
      clock never leaves the screen. */
@@ -633,7 +633,7 @@
      at a reading size, not the 11px label caps. */
   .t-label {
     padding-top: 4px;
-    font-size: 0.9375rem;
+    font-size: var(--ui);
     font-weight: 700;
     line-height: 1.25;
     letter-spacing: 0;
@@ -649,7 +649,7 @@
     margin-left: auto;
   }
   .t-clock {
-    font-size: 2.25rem;
+    font-size: calc(var(--rem) * 2.25);
     min-width: 4.2ch;
     color: var(--red);
   }
@@ -717,11 +717,11 @@
     margin-bottom: var(--space-3);
   }
   .num {
-    font-size: clamp(4rem, 2.6rem + 4vw, 6.5rem);
+    font-size: clamp(var(--rem) * 4, var(--rem) * 2.6 + 4vw, var(--rem) * 6.5);
     color: var(--red);
   }
   .of {
-    font-size: 1.125rem;
+    font-size: calc(var(--rem) * 1.125);
     font-weight: 700;
     color: var(--ink-3);
   }
@@ -736,14 +736,14 @@
     max-width: 36ch;
     /* As wide and as tall as the screen allows: a laptop's height, not only
        its width, decides how large the step reads. */
-    font-size: clamp(1.5rem, min(0.95rem + 1.5vw, 3.4vh), 2.25rem);
+    font-size: clamp(var(--rem) * 1.5, min(var(--rem) * 0.95 + 1.5vw, 3.4vh), var(--rem) * 2.25);
     font-weight: 500;
     line-height: 1.32;
     letter-spacing: -0.01em;
   }
   /* A long step drops a size so it still fits the counter-distance view. */
   .step-text.long {
-    font-size: clamp(1.25rem, min(0.85rem + 1.1vw, 2.7vh), 1.75rem);
+    font-size: clamp(var(--rem) * 1.25, min(var(--rem) * 0.85 + 1.1vw, 2.7vh), var(--rem) * 1.75);
     max-width: 44ch;
   }
   .timer-btns {
@@ -755,9 +755,9 @@
   /* A long label ("Time 1 minute · Sprinkle in the flour") wraps inside the
      ticket rather than running past it. */
   .timer-btn {
-    min-height: 60px;
+    min-height: calc(var(--control) * 60 / 44);
     max-width: 100%;
-    font-size: 1.0625rem;
+    font-size: var(--read);
     line-height: 1.25;
     white-space: normal;
     text-align: left;
@@ -799,20 +799,20 @@
   .end-title {
     margin-top: var(--space-4);
     max-width: 22ch;
-    font-size: clamp(1.75rem, 1rem + 2vw, 2.75rem);
-    font-weight: 800;
+    font-size: clamp(var(--rem) * 1.75, var(--rem) + 2vw, var(--rem) * 2.75);
+    font-weight: var(--weight-head);
     line-height: 1.12;
     letter-spacing: -0.02em;
     text-wrap: balance;
   }
   .end-took {
     margin-top: var(--space-4);
-    font-size: 1.125rem;
+    font-size: calc(var(--rem) * 1.125);
     font-weight: 600;
     color: var(--ink-2);
   }
   .end-took .fig {
-    font-size: 1.75rem;
+    font-size: calc(var(--rem) * 1.75);
     color: var(--ink);
     margin-right: var(--space-1);
   }
@@ -849,10 +849,10 @@
     color: var(--ink-2);
   }
   .next-head .fig {
-    font-size: 2rem;
+    font-size: calc(var(--rem) * 2);
   }
   .next-text {
-    font-size: 1.0625rem;
+    font-size: var(--read);
     line-height: 1.4;
     color: var(--ink-2);
     overflow: hidden;
@@ -876,7 +876,7 @@
     font-weight: 700;
   }
   .leaving .btn {
-    min-height: 52px;
+    min-height: calc(var(--control) * 52 / 44);
   }
   .failed {
     display: grid;
@@ -887,7 +887,7 @@
   }
   .failed h2 {
     font-size: var(--title-l);
-    font-weight: 800;
+    font-weight: var(--weight-head);
   }
   .failed p {
     color: var(--ink-2);
@@ -903,8 +903,8 @@
     border-top: 1px solid var(--perf);
   }
   .big {
-    min-height: 72px;
-    font-size: 1.125rem;
+    min-height: calc(var(--control) * 72 / 44);
+    font-size: calc(var(--rem) * 1.125);
   }
 
   @media (max-width: 1439px) {
@@ -1011,13 +1011,13 @@
     }
     .sheet-done {
       display: inline-flex;
-      min-height: 44px;
+      min-height: var(--control);
     }
     .sheet-close {
       display: flex;
       width: 100%;
       margin-top: var(--space-5);
-      min-height: 56px;
+      min-height: calc(var(--control) * 56 / 44);
     }
     .awake {
       display: none;
@@ -1030,7 +1030,7 @@
       white-space: nowrap;
     }
     .tick .t-clock {
-      font-size: 2.25rem;
+      font-size: calc(var(--rem) * 2.25);
     }
   }
   /* A short screen (an iPad in landscape, a laptop) sets the step a little smaller, so
@@ -1041,7 +1041,7 @@
       padding-bottom: calc(var(--space-5) + var(--tear));
     }
     .num {
-      font-size: clamp(3.5rem, 8vh, 4.5rem);
+      font-size: clamp(var(--rem) * 3.5, 8vh, var(--rem) * 4.5);
     }
     .step-head {
       margin-bottom: var(--space-2);
@@ -1056,15 +1056,15 @@
   /* A portrait tablet reads the step from across the counter: set it larger. */
   @media (min-width: 600px) and (max-width: 1180px) and (orientation: portrait) {
     .step-text {
-      font-size: clamp(2.125rem, 3.2vh, 2.5rem);
+      font-size: clamp(var(--rem) * 2.125, 3.2vh, var(--rem) * 2.5);
       max-width: 34ch;
     }
     .step-text.long {
-      font-size: clamp(1.625rem, 2.5vh, 1.875rem);
+      font-size: clamp(var(--rem) * 1.625, 2.5vh, var(--rem) * 1.875);
       max-width: 42ch;
     }
     .next-text {
-      font-size: 1.1875rem;
+      font-size: calc(var(--rem) * 1.1875);
       -webkit-line-clamp: 3;
       line-clamp: 3;
     }

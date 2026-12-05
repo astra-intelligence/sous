@@ -275,12 +275,12 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    min-height: 44px;
+    min-height: var(--control);
     color: var(--ink-2);
   }
   h1 {
     font-size: var(--title-l);
-    font-weight: 800;
+    font-weight: var(--weight-head);
   }
   .status {
     margin-top: var(--space-2);
@@ -294,7 +294,7 @@
     color: var(--ink);
   }
   .badge {
-    font-size: 0.8125rem;
+    font-size: var(--small);
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -346,7 +346,7 @@
   }
   .empty h2 {
     font-size: var(--title-m);
-    font-weight: 800;
+    font-weight: var(--weight-head);
   }
   .empty .btn {
     justify-self: start;
@@ -359,7 +359,7 @@
     gap: var(--space-3);
   }
   .section {
-    font-weight: 800;
+    font-weight: var(--weight-head);
     font-size: var(--read);
     padding: var(--space-3) 0 var(--space-2);
   }
@@ -376,7 +376,7 @@
   }
   .n {
     float: left;
-    font-size: 2rem;
+    font-size: calc(var(--rem) * 2);
     line-height: 1;
     margin-right: var(--space-3);
   }
@@ -410,7 +410,7 @@
     color: var(--ink-3);
   }
   .to-node {
-    min-height: 44px;
+    min-height: var(--control);
     padding: 0;
     border: 0;
     background: none;
@@ -467,7 +467,7 @@
     font-variant-numeric: tabular-nums;
   }
   .bar .btn {
-    min-height: 52px;
+    min-height: calc(var(--control) * 52 / 44);
   }
   @media (max-width: 900px) {
     .pair {
