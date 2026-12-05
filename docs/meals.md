@@ -16,6 +16,11 @@ Open **Meals**, then **Your kitchen**:
   as recipe steps do, since steps are matched to them by name.
 - **Serving dishes**, so a meal can check every dish has something to go to
   the table in.
+- **Pans and containers**: a Dutch oven, sheet pans, a dough container.
+  [Step graphs](agents.md#step-graphs) name them, so two dishes don't plan
+  on the same one.
+- **Counter space**: how many clear places there are to work at once. Leave
+  it at 0 if it doesn't matter.
 - **The kitchen's day**: hands-on work is planned between these hours when it
   can be. Things that look after themselves (a brine, an overnight chill) can
   run outside them.
@@ -140,8 +145,37 @@ others within about 20 seconds.
 ## Things it doesn't do yet
 
 - Fridge space, and a warm hold that ties up an oven.
-- Steps inside one recipe happening side by side: a recipe's steps run in
-  order (but different dishes overlap freely).
+- Steps inside one recipe happening side by side, unless the recipe has a
+  step graph (see below): a recipe's steps run in order (but different
+  dishes overlap freely).
 - Dragging a task to a new time; pinning keeps it where the plan put it.
 - Scaling recipes up for the number of guests.
 - Meals need a connection to Sous; they aren't kept for offline use.
+
+## Dishes with step graphs
+
+A dish whose recipe has a step graph (see
+[Connecting an assistant](agents.md#step-graphs) and **Meals → Step
+graphs**) is planned from its actions rather than its steps, once the graph
+is past a draft:
+
+- Work that doesn't depend on other work happens side by side: the rice
+  boils while the curry simmers, rather than after it.
+- An action that only needs a check now and then takes a little of a cook,
+  so one cook can keep an eye on two simmering pots; one that needs them the
+  whole time takes all of them.
+- Pans and containers, and counter space if you've said how much there is,
+  are planned around like the oven and burners.
+- Anything that leads up to something that keeps (a dressing that keeps two
+  days) is made ahead.
+- Everything else is used as soon as it's made, so the dish is kept
+  together: each action follows the one before it straight away, to the
+  minute, rather than waiting for a gap in another dish's work. When the
+  kitchen is too busy for that close to serving, the dish is done earlier
+  and kept together, and the plan says if it'll be ready more than half an
+  hour early.
+
+A meal that plans some dishes from graphs says which it plans from their
+steps, and why: no graph, a draft, or a graph whose recipe's words have
+changed since.
+

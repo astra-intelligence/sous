@@ -7,7 +7,7 @@
   import { session, asPerson, toast } from '../lib/session.svelte.js';
   import { personName } from '../lib/format.js';
   import { clock } from '../lib/timers.svelte.js';
-  import { clockAt, whenAt, dayWord, span, runOfShow, remaining, cookedMinutes, holdPlace, mealWord, problemText } from '../lib/meals.js';
+  import { clockAt, whenAt, dayWord, span, runOfShow, remaining, cookedMinutes, holdPlace, mealWord, problemText, equipName } from '../lib/meals.js';
 
   let { id } = $props();
 
@@ -321,7 +321,7 @@
                 <p class="meta">
                   {#if t.recipe_title}<span>{t.recipe_title}{t.step ? ` · step ${t.step}` : ''}</span>{/if}
                   <span>{span(t.minutes)}</span>
-                  {#if t.oven}<span>{t.oven}{t.oven_temp ? ` · ${t.oven_temp}°F` : ''}</span>{:else if t.equipment}<span>{t.equipment}</span>{/if}
+                  {#if t.oven}<span>{t.oven}{t.oven_temp ? ` · ${t.oven_temp}°F` : ''}</span>{:else if t.equipment}<span>{equipName(t.equipment)}</span>{/if}
                   {#if t.hands_on && t.minutes}<span class="hands">hands-on</span>{/if}
                 </p>
                 {#if t.hold}<p class="hold">Then it waits {holdPlace(t.hold.in)} until {holdUntil(t)}.</p>{/if}

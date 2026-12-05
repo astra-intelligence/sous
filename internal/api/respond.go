@@ -53,6 +53,7 @@ var statusOf = map[string]int{
 	recipes.CodeStale:                http.StatusPreconditionFailed,
 	recipes.CodeUnsupportedMediaType: http.StatusUnsupportedMediaType,
 	recipes.CodeVersionRequired:      http.StatusPreconditionRequired,
+	recipes.CodeUnavailable:          http.StatusServiceUnavailable,
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -135,6 +136,9 @@ func (a *api) fail(w http.ResponseWriter, r *http.Request, err error, spoken boo
 			case re.CurrentKitchen != nil:
 				w.Header().Set("ETag", etag(re.CurrentKitchen.Version))
 				body = staleKitchenBody{detail, *re.CurrentKitchen}
+			case re.CurrentGraph != nil:
+				w.Header().Set("ETag", etag(re.CurrentGraph.Graph.Version))
+				body = staleGraphBody{detail, *re.CurrentGraph}
 			}
 			if body != nil {
 				w.Header().Set("Cache-Control", "no-store")

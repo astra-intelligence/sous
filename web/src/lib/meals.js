@@ -249,7 +249,8 @@ export function lanes(plan, tz, ovens = [], now = Date.now()) {
   const stove = tasks.filter((t) => t.equipment === 'stovetop');
   if (stove.length) out.push({ name: 'Stovetop', rows: pack(stove) });
   for (const name of new Set(tasks.map((t) => t.equipment).filter((e) => e && e !== 'oven' && e !== 'stovetop'))) {
-    out.push({ name: name[0].toUpperCase() + name.slice(1), rows: pack(tasks.filter((t) => t.equipment === name)) });
+    const label = equipName(name);
+    out.push({ name: label[0].toUpperCase() + label.slice(1), rows: pack(tasks.filter((t) => t.equipment === name)) });
   }
   const hands = tasks.filter((t) => t.hands_on && t.kind !== 'preheat');
   if (hands.length) out.push({ name: 'Hands', rows: pack(hands), hands: true });
@@ -269,14 +270,22 @@ export function remaining(task, now = Date.now()) {
   return (from + task.minutes * 60e3 - now) / 1000;
 }
 
+/** Equipment as a cook names it: "vessel:pie plate" is a pie plate,
+ * "appliance:stand mixer" a stand mixer, "counter" counter space. */
+export function equipName(e) {
+  if (!e) return '';
+  if (e === 'counter') return 'counter space';
+  return e.replace(/^(vessel|appliance):/, '');
+}
+
 /** A step's timing in a few words: "45 min · oven 350°F · hands off". */
 export function timingSummary(t) {
   if (!t) return '';
   const bits = [];
   if (t.minutes != null) bits.push(span(t.minutes));
   if (t.equipment === 'oven') bits.push(t.oven_temp ? `oven ${t.oven_temp}°F` : 'oven');
-  else if (t.equipment) bits.push(t.equipment);
-  if (t.space > 1) bits.push(t.equipment === 'stovetop' ? `${t.space} burners` : `${t.space} racks`);
+  else if (t.equipment) bits.push(equipName(t.equipment));
+  if (t.space > 1) bits.push(t.equipment === 'stovetop' ? `${t.space} burners` : t.equipment === 'oven' ? `${t.space} racks` : `${t.space} of them`);
   if (t.hands_on === false) bits.push('hands off');
   if (t.hold_minutes) bits.push(`can wait ${span(t.hold_minutes)}${t.hold_in ? ` ${holdPlace(t.hold_in)}` : ''}`);
   if (t.reheat_minutes) bits.push(`reheat ${span(t.reheat_minutes)}${t.reheat_temp ? ` at ${t.reheat_temp}°F` : ''}`);
