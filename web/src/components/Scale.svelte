@@ -40,7 +40,7 @@
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-2) 0;
-    border-bottom: 1.5px dashed var(--ticket-press);
+    border-bottom: calc(var(--line) * 1.5) dashed var(--ticket-press);
   }
   .label {
     color: var(--ink-3);
@@ -67,7 +67,7 @@
     min-height: var(--control);
     padding: 0 var(--space-2);
     border: 0;
-    border-bottom: 3px solid transparent;
+    border-bottom: calc(var(--line) * 3) solid transparent;
     background: none;
     font-size: var(--text-sm);
     font-weight: 600;

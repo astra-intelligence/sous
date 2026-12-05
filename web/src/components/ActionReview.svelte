@@ -155,7 +155,7 @@
     display: grid;
     gap: var(--space-3);
     padding-top: var(--space-2);
-    border-top: 1.5px dashed var(--perf);
+    border-top: calc(var(--line) * 1.5) dashed var(--perf);
   }
   .questions .fix {
     justify-self: start;

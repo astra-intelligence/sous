@@ -260,7 +260,7 @@
   .counts {
     margin: var(--space-5) 0 0;
     padding-top: var(--space-3);
-    border-top: 3px solid var(--ink);
+    border-top: calc(var(--line) * 3) solid var(--ink);
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-4);
@@ -301,7 +301,7 @@
   }
   .panel {
     background: var(--ticket);
-    border-top: 3px solid var(--ink);
+    border-top: calc(var(--line) * 3) solid var(--ink);
     padding: var(--space-4) var(--space-5) var(--space-5);
   }
   .todo {
@@ -332,7 +332,7 @@
   }
   .group {
     background: var(--ticket);
-    border-top: 3px solid var(--ink);
+    border-top: calc(var(--line) * 3) solid var(--ink);
   }
   .g-head a,
   .list a {
@@ -362,7 +362,7 @@
   }
   .items li {
     padding: var(--space-3) var(--space-5);
-    border-top: 1.5px dashed var(--perf);
+    border-top: calc(var(--line) * 1.5) dashed var(--perf);
     display: grid;
     gap: var(--space-2);
   }
@@ -379,7 +379,7 @@
     gap: var(--space-3);
     padding: var(--space-3) var(--space-5);
     background: var(--ticket);
-    border-top: 1.5px solid var(--perf);
+    border-top: calc(var(--line) * 1.5) solid var(--perf);
   }
   .save-bar p {
     flex: 1;
@@ -394,7 +394,7 @@
     justify-content: flex-end;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-5) var(--space-4);
-    border-top: 1.5px dashed var(--perf);
+    border-top: calc(var(--line) * 1.5) dashed var(--perf);
   }
   .list {
     display: grid;
@@ -410,7 +410,7 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
     padding: 2px var(--space-2);
-    border: 2px solid var(--ink);
+    border: max(var(--line) * 2, 1px) solid var(--ink);
     border-radius: 3px;
   }
   .badge[data-status='verified'] {

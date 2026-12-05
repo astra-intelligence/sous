@@ -299,7 +299,7 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
     padding: 2px var(--space-2);
-    border: 2px solid var(--ink);
+    border: max(var(--line) * 2, 1px) solid var(--ink);
     border-radius: 3px;
     color: var(--ink);
   }
@@ -335,7 +335,7 @@
   }
   .panel {
     background: var(--ticket);
-    border-top: 3px solid var(--ink);
+    border-top: calc(var(--line) * 3) solid var(--ink);
     padding: var(--space-4) var(--space-5) var(--space-5);
   }
   .empty {
@@ -367,7 +367,7 @@
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     background: var(--ticket);
-    border-top: 3px solid var(--ink);
+    border-top: calc(var(--line) * 3) solid var(--ink);
   }
   .words {
     padding: var(--space-4) var(--space-5);
@@ -396,7 +396,7 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    border-left: 1.5px dashed var(--perf);
+    border-left: calc(var(--line) * 1.5) dashed var(--perf);
   }
   .node {
     padding: var(--space-3) var(--space-5);
@@ -404,7 +404,7 @@
     gap: var(--space-3);
   }
   .node + .node {
-    border-top: 1.5px dashed var(--perf);
+    border-top: calc(var(--line) * 1.5) dashed var(--perf);
   }
   .node.none {
     color: var(--ink-3);
@@ -459,7 +459,7 @@
     gap: var(--space-3);
     padding: var(--space-3) var(--space-5);
     background: var(--ticket);
-    border-top: 1.5px solid var(--perf);
+    border-top: calc(var(--line) * 1.5) solid var(--perf);
   }
   .bar p {
     flex: 1;
@@ -475,7 +475,7 @@
     }
     .nodes {
       border-left: 0;
-      border-top: 1.5px dashed var(--perf);
+      border-top: calc(var(--line) * 1.5) dashed var(--perf);
     }
   }
   @media (max-width: 480px) {

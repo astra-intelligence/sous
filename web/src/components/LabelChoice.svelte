@@ -194,7 +194,7 @@
   }
   .editor {
     padding-top: var(--space-2);
-    border-top: 1.5px dashed var(--perf);
+    border-top: calc(var(--line) * 1.5) dashed var(--perf);
   }
   .opt {
     display: inline-flex;
@@ -202,7 +202,7 @@
     gap: var(--space-2);
     min-height: var(--control);
     padding: 0 var(--space-3);
-    border: 2px solid var(--ink);
+    border: max(var(--line) * 2, 1px) solid var(--ink);
     border-radius: 3px;
     background: var(--ticket);
     color: var(--ink);
@@ -214,10 +214,12 @@
   .opt:hover {
     background: var(--ticket-press);
   }
-  /* Focus is an ink ring set off the button; red means chosen. */
+  /* Focus is an ink ring set off the button, since red means chosen;
+     under a theme it is the theme's focus, which is not its accent. */
   .opt:focus-visible {
-    outline: 2px solid var(--ink);
-    outline-offset: 3px;
+    --focus: var(--op-focus, var(--ink));
+    outline: var(--focus-w) solid var(--focus);
+    outline-offset: var(--focus-gap);
   }
   /* Sous's guess, until something is picked: a dashed stroke, not red. */
   .opt.guess {
@@ -260,7 +262,7 @@
     font-size: max(16px, var(--read));
     font-variant-numeric: tabular-nums;
     border: 0;
-    border-bottom: 1.5px solid var(--field);
+    border-bottom: max(var(--line) * 1.5, 1px) solid var(--field);
     background: transparent;
   }
   .num input:focus,
@@ -273,7 +275,7 @@
     font: inherit;
     font-size: max(16px, var(--read));
     border: 0;
-    border-bottom: 1.5px solid var(--field);
+    border-bottom: max(var(--line) * 1.5, 1px) solid var(--field);
     background: transparent;
   }
 </style>
