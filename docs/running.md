@@ -21,6 +21,10 @@ your other apps. If your sign-in ends while a page is open, Sous says so and
 offers to sign you in again. A person's username in Outpost is their identity
 in Sous, so use the same one if you move a library over.
 
+Assistants and scripts come through the gateway too, with an Outpost access
+token (`outpost token create`); see [agents](agents.md). Requests that skip
+the gateway are refused unless you set `SOUS_REQUIRE_GATEWAY=false`.
+
 **Without the gateway**, Sous behaves as it does on its own: each device
 picks who's cooking.
 
@@ -38,7 +42,8 @@ picks who's cooking.
   unit, or `tmux`.
 - **Backups.** Stop Sous and copy the `--data` directory. While it runs,
   `sqlite3 sous.db ".backup sous-backup.db"` copies the database safely; copy
-  the `images` folder alongside it.
+  the `images` folder alongside it. The `thumbs` folder (smaller copies of
+  the photos) can be left out: Sous makes them again as they're needed.
 - **Updating.** Replace the binary and restart. Sous upgrades its database
   on start.
 
@@ -84,3 +89,42 @@ Delete them and they stay deleted. Sous only adds them to a library that has
 never been used, so a restore that brings recipes or history never gets them
 (restoring a never-used library can), and `SOUS_SAMPLES=false` skips them on
 that start.
+
+## Step graphs with local models
+
+Sous labels step graphs (see [Connecting an assistant](agents.md#step-graphs))
+with Laya, a small decision model on [Ollama](https://ollama.com) on the same
+machine, which classifies each action and says how sure it is; an assistant
+writes the structure. Optionally a local graph model writes the structure
+too, so Sous can upgrade recipes by itself in the background, though the
+small models tried so far didn't do it well. The graph model has to answer
+in JSON to a schema (Ollama's structured outputs): check it with a quick
+`format` request first, as some models hang on it (`gemma4` under Ollama's
+MLX runner never answered, where `qwen3:4b-instruct-2507` did). A model
+that doesn't answer within 10 minutes fails that recipe.
+
+| Setting | Default | |
+|---|---|---|
+| `SOUS_OLLAMA_URL` | `http://127.0.0.1:11434` | `off` turns upgrades off |
+| `SOUS_GRAPH_MODEL` | unset | a local model to write structure too; unset leaves it to assistants |
+| `SOUS_DECISION_MODEL` | `laya` | |
+| `SOUS_AUTO_VERIFY` | `false` | `true` saves an upgrade that's sure of everything as verified, without review |
+
+With a graph model, a recipe without a step graph shows **Draft a step
+graph** at the foot of its method. It drafts that one recipe while you wait
+(a minute or two; you can close it and Sous says when it's done), then
+**Review it** opens the graph to confirm or correct what Sous wasn't sure
+of. A draft with mistakes isn't saved; the dialog lists them, and trying
+again, or a stronger model, often does better.
+
+**Under Outpost** none of this is needed: Sous uses the models you've chosen
+for the whole installation (`outpost ai`), the System 1 model to label and,
+if Outpost gives Sous the LLM, the LLM to draft graphs by itself in the
+background. Choose them with `outpost ai set llm …` and
+`outpost ai set system1 laya`, and limit the LLM to Sous with
+`outpost ai apps llm sous` if it's a hosted one. Setting `SOUS_OLLAMA_URL`
+points Sous at an Ollama of its own instead. Sous starts
+whether or not Ollama is there; upgrades say the models can't be reached
+until they can, and a background upgrade waits for them rather than giving
+up.
+

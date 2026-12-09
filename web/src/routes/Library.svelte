@@ -1,6 +1,16 @@
+<script module>
+  // Where the reader was in each library page of the session history: how far
+  // down the grid was drawn, the selected ticket and the scroll. Back from a
+  // recipe puts them back; the grid draws a page at a time, so without this
+  // the page comes back too short to scroll to where they were. Keyed by the
+  // history entry (the router numbers them) and its query.
+  const places = new Map();
+  const entry = (search) => `${history.state?.pos ?? 0} ${search}`;
+</script>
+
 <script>
-  import { flip } from 'svelte/animate';
-  import { X, Heart, Bookmark } from '@lucide/svelte';
+  import { tick, untrack } from 'svelte';
+  import { X, Heart, Bookmark, Plus } from '@lucide/svelte';
   import { route, go, link } from '../lib/router.svelte.js';
   import { session } from '../lib/session.svelte.js';
   import { ticketTime } from '../lib/format.js';
@@ -12,6 +22,8 @@
   const using = $derived((params.get('using') ?? '').split(',').map((s) => s.trim()).filter(Boolean));
   const show = $derived(params.get('show'));
   const course = $derived(params.get('course'));
+
+  const key = $derived(entry(params.toString()));
 
   let draft = $state('');
   let selectedId = $state(null);
@@ -37,6 +49,14 @@
     draft = '';
   }
 
+  // On a phone the Using field folds to a button until it's wanted, so the
+  // first recipes sit higher on the screen.
+  let usingOpen = $state(false);
+  function openUsing() {
+    usingOpen = true;
+    tick().then(() => document.getElementById('using-input')?.focus());
+  }
+
   const removeIngredient = (term) => setParam('using', using.filter((t) => t !== term).join(','));
 
   // Ingredient names across the library, most common first, for suggestions.
@@ -46,29 +66,51 @@
     return [...counts].filter(([, n]) => n > 2).sort((a, b) => b[1] - a[1]).slice(0, 300).map(([i]) => i);
   });
 
-  // Courses are each recipe's first tag, the fullest first.
+  // Courses are each recipe's first tag, the fullest first. Tags that differ
+  // only in case or a plural ("Side", "sides") are one course, named as most
+  // recipes spell it.
+  const courseKey = (t) => {
+    const k = t.trim().toLowerCase();
+    return k.length > 3 && k.endsWith('s') && !k.endsWith('ss') ? k.slice(0, -1) : k;
+  };
+  // Favorites and Want to cook count their own recipes, so a course's number
+  // is what clicking it shows.
+  const mineOnly = (r) => (show === 'fav' ? r.mine.favorite : show === 'want' ? r.mine.want_to_cook : true);
+  const shelf = $derived(session.recipes.filter(mineOnly));
   const courses = $derived.by(() => {
     const by = new Map();
-    for (const r of session.recipes) {
+    for (const r of shelf) {
       const c = r.tags[0];
-      if (c) by.set(c, (by.get(c) ?? 0) + 1);
+      if (!c) continue;
+      const k = courseKey(c);
+      const e = by.get(k) ?? { n: 0, names: new Map() };
+      e.n++;
+      e.names.set(c, (e.names.get(c) ?? 0) + 1);
+      by.set(k, e);
     }
-    return [...by].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return [...by.values()]
+      .map((e) => [[...e.names].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0], e.n])
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   });
 
-  const pool = $derived(
-    session.recipes.filter(
-      (r) =>
-        (show === 'fav' ? r.mine.favorite : show === 'want' ? r.mine.want_to_cook : true) &&
-        (!course || r.tags.some((t) => t.toLowerCase() === course.toLowerCase())),
-    ),
-  );
+  // A course is a recipe's first tag, as the course list counts them.
+  const pool = $derived(shelf.filter((r) => !course || (!!r.tags[0] && courseKey(r.tags[0]) === courseKey(course))));
 
   const words = $derived(q.split(/\s+/).filter(Boolean));
 
-  function haystack(r) {
-    return `${r.title} ${r.tags.join(' ')} ${r.source_host ?? ''} ${r.ingredient_items.join(' ')}`.toLowerCase();
-  }
+  // Each recipe's searchable text, lowercased once per library load rather
+  // than once per recipe per keystroke. Ingredient items come lower-cased.
+  const index = $derived.by(() => {
+    const m = new Map();
+    for (const r of session.recipes) {
+      const title = r.title.toLowerCase();
+      m.set(r.id, { title, hay: `${title} ${r.tags.join(' ')} ${r.source_host ?? ''} ${r.ingredient_items.join(' ')}`.toLowerCase() });
+    }
+    return m;
+  });
+
+  // localeCompare's ordering, without building a collator per comparison.
+  const collator = new Intl.Collator();
 
   // Search words must all appear; ingredients on hand rank recipes by how
   // many of them they use. Tickets keep their identity as they rerank.
@@ -76,18 +118,92 @@
     if (!words.length && !using.length) return null;
     const out = [];
     for (const r of pool) {
-      const hay = haystack(r);
+      const { title, hay } = index.get(r.id);
       if (!words.every((w) => hay.includes(w))) continue;
-      const matched = using.filter((t) => r.ingredient_items.some((i) => i.includes(t)) || r.title.toLowerCase().includes(t)).length;
+      const matched = using.filter((t) => r.ingredient_items.some((i) => i.includes(t)) || title.includes(t)).length;
       if (using.length && !matched) continue;
-      const titleHit = words.length && words.every((w) => r.title.toLowerCase().includes(w));
-      out.push({ r, matched, score: matched * 10 + (titleHit ? 5 : 0) });
+      const titleHit = words.length && words.every((w) => title.includes(w));
+      out.push({ r, matched, why: titleHit ? null : why(r, title), score: matched * 10 + (titleHit ? 5 : 0) });
     }
-    return out.sort((a, b) => b.score - a.score || a.r.title.localeCompare(b.r.title));
+    return out.sort((a, b) => b.score - a.score || collator.compare(a.r.title, b.r.title));
   });
 
-  const rows = $derived(ranked ?? [...pool].sort((a, b) => a.title.localeCompare(b.title)).map((r) => ({ r, matched: null })));
+  // Why a recipe matched a search its title doesn't explain: the first word
+  // found in an ingredient or a tag ("Uses chicken stock").
+  function why(r, title) {
+    for (const w of words) {
+      if (title.includes(w)) continue;
+      const item = r.ingredient_items.find((i) => i.includes(w));
+      if (item) return `Uses ${item}`;
+      const tag = r.tags.find((t) => t.toLowerCase().includes(w));
+      if (tag) return `Tagged ${tag}`;
+    }
+    return null;
+  }
+
+  // The plain library, sorted once per change to the pool, not per keystroke.
+  const sorted = $derived([...pool].sort((a, b) => collator.compare(a.title, b.title)).map((r) => ({ r, matched: null })));
+  const rows = $derived(ranked ?? sorted);
   const visible = $derived(rows.map((x) => x.r));
+
+  // The grid draws a page of tickets and adds more as the end scrolls into
+  // view. Drawing every ticket at once (and animating each as a search
+  // reranks them) is what froze phones on large libraries.
+  const PAGE = 60;
+  let more = $state();
+  // A new search or view starts from the first page again; arriving by Back
+  // or Forward draws as far as the grid had been drawn there.
+  let shown = $derived.by(() => {
+    const k = key;
+    const back = route.back;
+    return Math.max(PAGE, (back && untrack(() => places.get(k)?.shown)) || 0);
+  });
+  // Observed afresh after each page, so a sentinel still in view adds another.
+  $effect(() => {
+    if (!more || shown >= rows.length) return;
+    const io = new IntersectionObserver((es) => es[0].isIntersecting && (shown += PAGE), { rootMargin: '800px 0px' });
+    io.observe(more);
+    return () => io.disconnect();
+  });
+  const drawn = $derived(rows.length > shown ? rows.slice(0, shown) : rows);
+
+  // Arriving by Back or Forward puts back the reader's ticket and scroll, with
+  // focus on that ticket so the next Tab or arrow carries on from there. A new
+  // search or view starts the cursor on its first result, so Enter opens what
+  // is at the top rather than a ticket left selected out of sight. (Declared
+  // before remember(), which would otherwise overwrite the place first.)
+  $effect(() => {
+    key;
+    untrack(() => {
+      const p = route.back ? places.get(key) : null;
+      selectedId = p?.selectedId ?? visible[0]?.id ?? null;
+      if (p)
+        tick().then(() => {
+          scrollTo(0, p.y);
+          document.querySelector(`#t-${p.selectedId} > a`)?.focus({ preventScroll: true });
+        });
+    });
+  });
+
+  function remember() {
+    if (route.name !== 'library') return; // leaving: the next page's scroll isn't ours
+    places.delete(key);
+    places.set(key, { shown, selectedId, y: scrollY });
+    if (places.size > 30) places.delete(places.keys().next().value);
+  }
+  $effect(remember);
+  $effect(() => {
+    let frame = 0;
+    const onscroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(remember);
+    };
+    addEventListener('scroll', onscroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      removeEventListener('scroll', onscroll);
+    };
+  });
 
   // The rail holds what this person means to cook, on the plain library view.
   const rail = $derived(!show && !course && !ranked ? session.recipes.filter((r) => r.mine.want_to_cook) : []);
@@ -100,42 +216,102 @@
     ranked && !using.length ? `“${params.get('q')}”` : show === 'fav' ? 'Favorites' : show === 'want' ? 'Want to cook' : (course ?? 'Library'),
   );
 
-  const of = (k) => `${k} ${k === 1 ? 'recipe' : 'recipes'}`;
-  const subhead = $derived(ranked && using.length ? `${of(visible.length)} use ${list(using)}` : of(visible.length));
+  const count = (k) => k.toLocaleString();
+  const of = (k) => `${count(k)} ${k === 1 ? 'recipe' : 'recipes'}`;
+  const subhead = $derived(
+    (ranked && using.length ? `${of(visible.length)} use ${list(using)}` : of(visible.length)) + (ranked && course ? ` in ${course}` : ''),
+  );
+
+  // A search that finds nothing in a course may still find recipes in the
+  // rest of the library: say how many, rather than a dead end.
+  const elsewhere = $derived(
+    course && words.length && !visible.length
+      ? shelf.filter((r) => words.every((w) => index.get(r.id).hay.includes(w))).length
+      : 0,
+  );
 
   function list(xs) {
     return xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`;
   }
 
-  function select(r, e) {
-    if (!wide) return; // narrow screens open the recipe as a link
-    e.preventDefault();
-    selectedId = r.id;
+  // One cursor: the selected ticket is where keyboard focus lands (the only
+  // ticket in the tab order, so Tab passes the grid in one step), arrows move
+  // both, and Enter opens it. On a wide screen, where the preview shows the
+  // selection, a click selects a ticket and a second click opens it; below
+  // that a click opens the recipe.
+  const tabId = $derived(drawn.some((x) => x.r.id === selectedId) ? selectedId : (drawn[0]?.r.id ?? null));
+
+  function open(id) {
+    selectedId = id;
+    remember(); // now, before leaving, so Back returns to this ticket
+    go(`/r/${id}`);
   }
 
-  // Arrow keys move through the grid as it is laid out on screen.
+  function choose(r, e) {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab stays the browser's
+    e.preventDefault();
+    if (wide && e.detail === 1 && r.id !== selectedId) selectedId = r.id;
+    else open(r.id);
+  }
+
+  // The grid's keys work from the page itself, the search box or a ticket.
+  // Anywhere else (a course, the Using field, a button) a key keeps its own
+  // meaning.
   function onkey(e) {
-    const tag = e.target.tagName;
-    const inField = tag === 'TEXTAREA' || (tag === 'INPUT' && e.target.type !== 'search');
-    if (inField || !visible.length || session.asking) return;
-    const i = Math.max(0, visible.findIndex((r) => r.id === selectedId));
+    if (session.asking || !visible.length || e.altKey || e.ctrlKey || e.metaKey) return;
+    const el = e.target;
+    const inSearch = el.tagName === 'INPUT' && el.type === 'search';
+    const card = el.closest?.('.grid a.card');
+    if (el !== document.body && !inSearch && !card) return;
+
+    if (e.key === 'Enter') {
+      if (card) {
+        e.preventDefault();
+        return open(card.dataset.id);
+      }
+      // Below the wide breakpoint the selection isn't shown, so Enter (a
+      // phone's Go key) only puts the keyboard away to show the results.
+      if (!wide) return inSearch && el.blur();
+      if (inSearch && !q && !using.length) return; // nothing searched, nothing chosen
+      e.preventDefault();
+      if (inSearch) el.blur(); // so the recipe page takes focus on arrival
+      return open(selectedId);
+    }
+
+    // End goes to the last ticket drawn, and the next page draws as it comes
+    // into view, rather than drawing the whole library at once.
+    const edge = { Home: 0, End: drawn.length - 1 }[e.key];
+    const arrow = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key);
+    if (!arrow && edge === undefined) return;
+    // In the search box, left, right, Home and End move the caret, up is
+    // left alone, and down steps into the grid at the selected ticket.
+    if (inSearch && e.key !== 'ArrowDown') return;
+    // Counting the columns reads the layout, so only for a key that moves:
+    // a letter typed in the search box doesn't wait on it.
     const items = grid?.children ?? [];
     let cols = 1;
-    while (cols < items.length && items[cols].offsetTop === items[0].offsetTop) cols++;
+    if (arrow) while (cols < items.length && items[cols].offsetTop === items[0].offsetTop) cols++;
     const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
-    if (step && !(tag === 'INPUT' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
-      e.preventDefault();
-      const next = visible[Math.max(0, Math.min(visible.length - 1, i + step))];
-      selectedId = next.id;
-      document.getElementById(`t-${next.id}`)?.scrollIntoView({ block: 'nearest' });
-    } else if (e.key === 'Enter' && selectedId && tag !== 'BUTTON') {
-      e.preventDefault();
-      go(`/r/${selectedId}`);
+    e.preventDefault();
+    if (inSearch) {
+      const li = document.getElementById(`t-${tabId}`);
+      li?.querySelector('a').focus({ preventScroll: true });
+      return li?.scrollIntoView({ block: 'nearest' });
     }
+    const i = Math.max(0, visible.findIndex((r) => r.id === selectedId));
+    const j = edge ?? Math.max(0, Math.min(visible.length - 1, i + step));
+    const next = visible[j];
+    selectedId = next.id;
+    if (j >= shown) shown = j + PAGE;
+    tick().then(() => {
+      const li = document.getElementById(`t-${next.id}`);
+      if (card) li?.querySelector('a').focus({ preventScroll: true });
+      if (e.key === 'Home') scrollTo({ top: 0 });
+      else li?.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   const selected = $derived(session.recipes.find((r) => r.id === selectedId));
-  const ease = (t) => 1 - Math.pow(2, -10 * t);
 </script>
 
 <svelte:window onkeydown={onkey} />
@@ -143,16 +319,43 @@
 <div class="library" class:wide>
   <nav class="courses" aria-label="Courses">
     <a href="/{show ? `?show=${show}` : ''}" use:link class:on={!course} aria-current={!course ? 'true' : undefined}>
-      <span>Everything</span><span class="fig n">{session.recipes.length}</span>
+      <span>Everything</span><span class="fig n" class:none={!shelf.length}>{count(shelf.length)}</span>
     </a>
     {#each courses as [name, n] (name)}
-      <a href="/?{new URLSearchParams({ ...(show ? { show } : {}), course: name })}" use:link class:on={course === name} aria-current={course === name ? 'true' : undefined}>
-        <span>{name}</span><span class="fig n">{n}</span>
+      {@const on = !!course && courseKey(course) === courseKey(name)}
+      <a href="/?{new URLSearchParams({ ...(show ? { show } : {}), course: name })}" use:link class:on aria-current={on ? 'true' : undefined}>
+        <span>{name}</span><span class="fig n">{count(n)}</span>
       </a>
     {/each}
   </nav>
 
   <main class="pass" aria-labelledby="lib-title">
+    <header class="head">
+      <h1 id="lib-title">{heading}</h1>
+      <span class="sub" role="status">{session.loaded ? subhead : 'Loading the library…'}</span>
+      {#if shelf.length}
+      <button type="button" class="using-open" class:gone={usingOpen || using.length} onclick={openUsing}><Plus size={16} aria-hidden="true" />Using ingredients</button>
+      <form class="using" class:shut={!usingOpen && !using.length} onsubmit={addIngredient}>
+        <label for="using-input" class="label">Using</label>
+        {#each using as term (term)}
+          <span class="chip">
+            {term}
+            <button type="button" onclick={() => removeIngredient(term)} aria-label="Remove {term}"><X size={14} /></button>
+          </span>
+        {/each}
+        <input id="using-input" list="pantry" bind:value={draft} placeholder={using.length ? 'and…' : 'ingredients you have'} autocomplete="off" />
+        <datalist id="pantry">
+          {#each pantry as item}<option value={item}></option>{/each}
+        </datalist>
+        {#if using.length}
+          <button type="button" class="clear" onclick={() => setParam('using', '')}>Clear</button>
+        {/if}
+      </form>
+      {/if}
+    </header>
+
+    <!-- The rail comes after the page heading for screen readers, and is
+         shown above it. -->
     {#if rail.length}
       <section class="rail-wrap" aria-labelledby="rail-title">
         <h2 id="rail-title" class="label">Want to cook <span class="count">{rail.length} on the rail</span></h2>
@@ -177,27 +380,6 @@
       </section>
     {/if}
 
-    <header class="head">
-      <h1 id="lib-title">{heading}</h1>
-      <span class="sub">{session.loaded ? subhead : 'Loading the library…'}</span>
-      <form class="using" onsubmit={addIngredient}>
-        <label for="using-input" class="label">Using</label>
-        {#each using as term (term)}
-          <span class="chip">
-            {term}
-            <button type="button" onclick={() => removeIngredient(term)} aria-label="Remove {term}"><X size={14} /></button>
-          </span>
-        {/each}
-        <input id="using-input" list="pantry" bind:value={draft} placeholder={using.length ? 'and…' : 'ingredients you have'} autocomplete="off" />
-        <datalist id="pantry">
-          {#each pantry as item}<option value={item}></option>{/each}
-        </datalist>
-        {#if using.length}
-          <button type="button" class="clear" onclick={() => setParam('using', '')}>Clear</button>
-        {/if}
-      </form>
-    </header>
-
     {#if !session.loaded}
       <ol class="grid" aria-hidden="true">
         {#each Array(12) as _}
@@ -212,9 +394,15 @@
         {:else if using.length}
           <p>Nothing here uses {list(using)}.</p>
           <button class="btn" onclick={() => setParam('using', '')}>Clear ingredients</button>
+        {:else if q && elsewhere}
+          <p>Nothing in {course} matches “{params.get('q')}”, but {of(elsewhere)} {elsewhere === 1 ? 'does' : 'do'} elsewhere.</p>
+          <button class="btn" onclick={() => setParam('course', '')}>Search all recipes</button>
         {:else if q}
-          <p>Nothing matches “{params.get('q')}”.</p>
+          <p>Nothing{course ? ` in ${course}` : ''} matches “{params.get('q')}”.</p>
           <button class="btn" onclick={() => setParam('q', '')}>Clear search</button>
+        {:else if show && !session.person}
+          <p>{show === 'fav' ? 'Favorites' : 'Want to cook'} is kept for each cook. Say who’s cooking to see yours.</p>
+          <button class="btn" onclick={() => (session.asking = true)}>Who’s cooking?</button>
         {:else if show === 'fav'}
           <p>No favorites yet. Use the heart on a recipe to keep it here.</p>
         {:else}
@@ -222,20 +410,36 @@
         {/if}
       </div>
     {:else}
+      {#if drawn.length < rows.length}
+        <p class="visually-hidden">Showing the first {count(drawn.length)} of {count(rows.length)}; more appear as you scroll.</p>
+      {/if}
       <ol class="grid" bind:this={grid}>
-        {#each rows as { r, matched } (r.id)}
+        {#each drawn as { r, matched, why: reason } (r.id)}
           {@const t = ticketTime(r.total_minutes, r.time_text)}
           {@const sel = wide && r.id === selectedId}
-          <li id="t-{r.id}" animate:flip={{ duration: ranked ? 360 : 0, easing: ease }}>
-            <a class="ticket card" class:sel href="/r/{r.id}" use:link onclick={(e) => select(r, e)} ondblclick={() => go(`/r/${r.id}`)} aria-current={sel ? 'true' : undefined}>
-              <Plate hash={r.cover} title={r.title} size="s" />
+          <!-- Results take their places at once. Sliding tickets to their new
+               places (animate:flip) made Safari repaint every ticket, photo
+               and all, on each letter typed: 100ms on a Mac, more on a phone,
+               long enough to hold up the next letter. -->
+          <li id="t-{r.id}">
+            <a
+              class="ticket card"
+              class:sel
+              href="/r/{r.id}"
+              data-id={r.id}
+              tabindex={r.id === tabId ? 0 : -1}
+              onclick={(e) => choose(r, e)}
+              onfocus={(e) => e.currentTarget.matches(':focus-visible') && (selectedId = r.id)}
+              aria-current={sel ? 'true' : undefined}
+            >
+              <Plate hash={r.cover} title={r.title} size="s" sizes="(max-width: 480px) 50vw, 260px" />
               <span class="body">
                 <span class="title">
                   {r.title}
-                  {#if r.mine.favorite}<Heart class="mark" size={14} aria-label="Favorite" />{/if}
-                  {#if r.mine.want_to_cook}<Bookmark class="mark" size={14} aria-label="Want to cook" />{/if}
+                  {#if r.mine.favorite}<Heart class="mark" size={14} aria-hidden="true" /><span class="visually-hidden">, a favorite</span>{/if}
+                  {#if r.mine.want_to_cook}<Bookmark class="mark" size={14} aria-hidden="true" /><span class="visually-hidden">, want to cook</span>{/if}
                 </span>
-                {#if r.source_host}<span class="host">{r.source_host}</span>{/if}
+                {#if reason}<span class="host why">{reason}</span>{:else if r.source_host}<span class="host">{r.source_host}</span>{/if}
               </span>
               <hr class="perf" />
               <span class="foot">
@@ -253,6 +457,7 @@
           </li>
         {/each}
       </ol>
+      {#if drawn.length < rows.length}<div class="more" bind:this={more} aria-hidden="true"></div>{/if}
     {/if}
   </main>
 
@@ -268,6 +473,7 @@
     display: grid;
     grid-template-columns: 200px minmax(0, 1fr);
     min-height: calc(100dvh - var(--bar));
+    align-content: start; /* a short result list mustn't stretch its rows */
   }
   .library.wide {
     grid-template-columns: 200px minmax(0, 1fr) minmax(360px, 26vw);
@@ -282,7 +488,14 @@
     overflow-y: auto;
     scrollbar-width: thin;
     padding: var(--space-4) 0 var(--space-6);
-    border-right: 1px solid var(--perf);
+    border-right: var(--line) solid var(--perf);
+  }
+  /* Tickets and courses show their own press (:active), not the browser's
+     grey flash. */
+  .courses a,
+  .card,
+  .hang {
+    -webkit-tap-highlight-color: transparent;
   }
   .courses a {
     display: flex;
@@ -300,7 +513,8 @@
     color: var(--ink);
     margin-bottom: var(--space-2);
   }
-  .courses a:hover {
+  .courses a:hover,
+  .courses a:active {
     background: var(--pass-deep);
     color: var(--ink);
   }
@@ -313,20 +527,27 @@
     font-weight: 700;
   }
   .courses .n {
-    font-size: 1.0625rem;
+    font-size: var(--read);
     color: var(--ink-3);
   }
   .courses a.on .n {
     color: var(--red);
   }
+  /* Nothing to choose from is nothing live: no red. */
+  .courses a.on .n.none {
+    color: var(--ink-3);
+  }
 
   .pass {
+    display: flex;
+    flex-direction: column;
     padding: var(--space-5) var(--gutter) var(--space-8);
     min-width: 0;
   }
 
   /* The rail */
   .rail-wrap {
+    order: -1;
     margin-bottom: var(--space-6);
   }
   .rail-wrap h2 {
@@ -346,7 +567,9 @@
     padding: 0 var(--space-4);
     margin-top: -4px;
     overflow-x: auto;
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--steel) transparent;
+    padding-bottom: var(--space-2);
   }
   .hang {
     position: relative;
@@ -356,9 +579,10 @@
     padding: var(--space-4) var(--space-4) calc(var(--space-4) + var(--tear));
     text-decoration: none;
     transform-origin: top center;
-    transition: transform 240ms var(--ease-out);
+    transition: transform var(--op-duration, 240ms) var(--ease-out);
   }
-  .hang:hover {
+  .hang:hover,
+  .hang:active {
     transform: rotate(-1deg);
   }
   .clip {
@@ -368,7 +592,7 @@
     width: 36px;
     height: 9px;
     margin-left: -18px;
-    border-radius: 0 0 3px 3px;
+    border-radius: 0 0 var(--radius) var(--radius);
     background: linear-gradient(var(--steel), var(--steel-lo));
   }
   .hang-head {
@@ -378,7 +602,7 @@
     padding-top: var(--space-1);
   }
   .big {
-    font-size: 2.75rem;
+    font-size: calc(var(--rem) * 2.75);
   }
   .big small,
   .time small {
@@ -390,19 +614,22 @@
     text-transform: uppercase;
   }
   .ing {
-    font-size: 0.9375rem;
+    font-size: var(--ui);
     color: var(--ink-2);
     text-transform: uppercase;
     letter-spacing: 0.02em;
   }
   .hang-title {
     font-size: var(--title-m);
-    font-weight: 700;
+    font-weight: var(--weight-title);
     line-height: 1.2;
     letter-spacing: -0.01em;
   }
+  .host.why {
+    color: var(--ink-2);
+  }
   .host {
-    font-size: 0.8125rem;
+    font-size: var(--small);
     color: var(--ink-3);
     /* A long domain is one unbreakable word; it mustn't widen a narrow card. */
     overflow: hidden;
@@ -411,6 +638,19 @@
   }
 
   /* Head and the Using filter */
+  .using-open {
+    display: none;
+    align-items: center;
+    gap: var(--space-1);
+    margin-left: auto;
+    min-height: var(--control);
+    padding: 0 var(--space-1);
+    border: 0;
+    background: none;
+    font-size: var(--ui);
+    font-weight: 700;
+    color: var(--ink-2);
+  }
   .head {
     display: flex;
     flex-wrap: wrap;
@@ -420,7 +660,7 @@
   }
   h1 {
     font-size: var(--title-l);
-    font-weight: 800;
+    font-weight: var(--weight-head);
   }
   .sub {
     color: var(--ink-2);
@@ -432,27 +672,27 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-    min-height: 40px;
+    min-height: calc(var(--control) * 40 / 44);
     padding: 0 var(--space-2) 0 var(--space-3);
     background: var(--ticket);
-    border: 2px solid var(--perf);
-    border-radius: 3px;
+    border: max(var(--line) * 2, 1px) solid var(--field);
+    border-radius: var(--radius);
     align-self: center;
   }
   .using:focus-within {
-    border-color: var(--ink);
+    border-color: var(--focus);
   }
   .using > label {
-    color: var(--red);
+    color: var(--ink-3);
   }
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 2px;
     padding-left: var(--space-2);
-    border: 2px solid var(--ink);
-    border-radius: 3px;
-    font-size: 0.875rem;
+    border: max(var(--line) * 2, 1px) solid var(--ink);
+    border-radius: var(--radius);
+    font-size: var(--text-sm);
     font-weight: 700;
   }
   .chip button {
@@ -474,10 +714,16 @@
     font-size: var(--ui);
     padding: var(--space-2) 0;
   }
+  /* iOS zooms the page into any field set under 16px when it takes focus. */
+  @media (pointer: coarse) {
+    .using input {
+      font-size: max(16px, var(--ui));
+    }
+  }
   .clear {
     border: 0;
     background: none;
-    font-size: 0.8125rem;
+    font-size: var(--small);
     font-weight: 700;
     color: var(--ink-2);
     padding: var(--space-2);
@@ -500,15 +746,27 @@
     flex-direction: column;
     height: 100%;
     text-decoration: none;
-    border-top: 3px solid var(--ticket);
-    transition: background-color 120ms;
+    border-top: calc(var(--line) * 3) solid var(--ticket);
+    transition: background-color var(--op-duration-fast, 120ms) var(--op-ease, ease);
   }
-  .card:hover {
+  .card:hover,
+  .card:active {
     background: var(--ticket-press);
     border-top-color: var(--ticket-press);
   }
   .card.sel {
     border-top-color: var(--red);
+  }
+  /* A ticket's torn-edge mask would clip its own focus ring, so the ring is
+     drawn on the list item that holds it. */
+  .grid > li:has(> .card:focus-visible),
+  .hung > li:has(> .hang:focus-visible) {
+    outline: var(--focus-w) solid var(--focus);
+    outline-offset: var(--focus-gap);
+  }
+  .card:focus-visible,
+  .hang:focus-visible {
+    outline: none;
   }
   .card :global(.plate) {
     margin: 0 var(--space-2);
@@ -522,8 +780,8 @@
     padding: var(--space-2) var(--space-3) var(--space-3);
   }
   .title {
-    font-size: 0.9375rem;
-    font-weight: 700;
+    font-size: var(--ui);
+    font-weight: var(--weight-title);
     line-height: 1.25;
     letter-spacing: -0.005em;
   }
@@ -531,7 +789,7 @@
     display: inline;
     vertical-align: -2px;
     margin-left: 3px;
-    color: var(--red);
+    color: var(--ink-2);
     stroke-width: 2.25;
   }
   .card .perf {
@@ -544,14 +802,15 @@
     padding: var(--space-2) var(--space-3) var(--space-1);
   }
   .time {
-    font-size: 1.625rem;
+    font-size: calc(var(--rem) * 1.625);
   }
   .card.sel .time {
     color: var(--red);
   }
   .notime {
-    font-size: 0.75rem;
-    color: var(--ink-3);
+    font-size: var(--small);
+    font-weight: 600;
+    color: var(--ink-2);
     line-height: 1.2;
     overflow: hidden;
     display: -webkit-box;
@@ -560,19 +819,23 @@
   }
   .foot .ing {
     margin-left: auto;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--ink-3);
   }
   .match {
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     padding: 2px 4px;
-    border: 1.5px solid var(--ink-3);
-    border-radius: 2px;
+    border: max(var(--line) * 1.5, 1px) solid var(--ink-3);
+    border-radius: calc(var(--radius) * 2 / 3);
     color: var(--ink-2);
   }
   .match.all {
     border-color: var(--red);
     color: var(--red);
+  }
+
+  .more {
+    height: 1px;
   }
 
   .ghost {
@@ -596,7 +859,7 @@
     overflow-y: auto;
     scrollbar-width: thin;
     background: var(--ticket);
-    border-left: 1px solid var(--perf);
+    border-left: var(--line) solid var(--perf);
   }
 
   @media (max-width: 860px) {
@@ -618,12 +881,15 @@
       flex: none;
       margin: 0;
       padding: 6px 12px;
-      border-radius: 3px;
+      border-radius: var(--radius);
       background: var(--ticket);
       gap: var(--space-2);
     }
     .courses a.on {
       box-shadow: inset 0 -3px 0 var(--red);
+    }
+    .courses a:active {
+      background: var(--ticket-press);
     }
     .pass {
       padding-top: var(--space-4);
@@ -631,6 +897,12 @@
     .using {
       margin-left: 0;
       width: 100%;
+    }
+    .using.shut {
+      display: none;
+    }
+    .using-open:not(.gone) {
+      display: inline-flex;
     }
     .using input {
       flex: 1;

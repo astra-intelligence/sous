@@ -30,8 +30,9 @@
 <style>
   .region {
     position: fixed;
-    left: 50%;
-    bottom: max(var(--space-5), env(safe-area-inset-bottom));
+    /* A page can centre it over part of itself (--toast-x). */
+    left: var(--toast-x, 50%);
+    bottom: calc(max(var(--space-5), env(safe-area-inset-bottom)) + var(--toast-lift, 0px));
     transform: translateX(-50%);
     z-index: 20;
     width: min(32rem, calc(100vw - 32px));
@@ -43,8 +44,9 @@
     padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
     background: var(--ink);
     color: var(--ticket);
-    border-radius: 3px;
-    animation: rise 320ms var(--ease-out);
+    border-radius: var(--radius);
+    box-shadow: var(--layer-shadow);
+    animation: rise var(--op-duration, 320ms) var(--ease-out);
   }
   p {
     flex: 1;

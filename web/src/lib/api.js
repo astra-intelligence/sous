@@ -33,7 +33,9 @@ export function onSignedOut(fn) {
   signedOut = fn;
 }
 
-async function request(method, path, { body, version, raw } = {}) {
+// read marks a POST that only reads (the body carries the question), so it
+// is treated like a GET when there is no connection or Sous is down.
+async function request(method, path, { body, version, raw, read = method === 'GET' } = {}) {
   const headers = { 'x-sous-via': 'ui' };
   if (person) headers['x-sous-person'] = person;
   if (version !== undefined) headers['if-match'] = `"${version}"`;
@@ -47,7 +49,7 @@ async function request(method, path, { body, version, raw } = {}) {
   }
   // Reading works offline from what this device has stored; changes don't
   // queue, so a write without a connection stops here.
-  if (method !== 'GET' && isOffline()) throw offline(OFFLINE_SAVE);
+  if (!read && isOffline()) throw offline(OFFLINE_SAVE);
   let res;
   try {
     // Sous never redirects, so a redirect is the gateway sending us to log in.
@@ -57,7 +59,7 @@ async function request(method, path, { body, version, raw } = {}) {
     throw offline();
   }
   // A proxy in front of Sous (tailscale serve, say) answers for it while it is down.
-  if (method === 'GET' && [502, 503, 504].includes(res.status) && !res.headers.get('content-type')?.includes('json')) {
+  if (read && [502, 503, 504].includes(res.status) && !res.headers.get('content-type')?.includes('json')) {
     unreachable();
     throw offline();
   }
@@ -96,6 +98,8 @@ export const api = {
     return items;
   },
   recipe: (id) => request('GET', `/v1/recipes/${id}`),
+  /** Up to 100 full recipes by id; unknown and deleted ones are left out. */
+  recipes: async (ids) => (await request('POST', '/v1/recipes/batch', { body: { ids }, read: true })).items,
   createRecipe: (body) => request('POST', '/v1/recipes', { body }),
   updateRecipe: (id, version, body) => request('PATCH', `/v1/recipes/${id}`, { body, version }),
   deleteRecipe: (id, version) => request('DELETE', `/v1/recipes/${id}`, { version }),
@@ -108,6 +112,32 @@ export const api = {
    * read throws an ApiError with status 422; err.body.page holds what the page
    * still offered. */
   importPreview: (body) => request('POST', '/v1/recipes/import/preview', { body }),
+
+  // Meal planning (spec.md §15).
+  kitchen: () => request('GET', '/v1/kitchen'),
+  updateKitchen: (version, body) => request('PUT', '/v1/kitchen', { body, version }),
+  /** Guesses at each step's timing from its words; saves nothing. */
+  suggestTiming: async (steps) => (await request('POST', '/v1/steps/suggest', { body: { steps }, read: true })).items,
+  meals: async () => (await request('GET', '/v1/meals')).items,
+  meal: (id) => request('GET', `/v1/meals/${id}`),
+  createMeal: (body) => request('POST', '/v1/meals', { body }),
+  updateMeal: (id, version, body) => request('PATCH', `/v1/meals/${id}`, { body, version }),
+  deleteMeal: (id, version) => request('DELETE', `/v1/meals/${id}`, { version }),
+  restoreMeal: (id) => request('POST', `/v1/meals/${id}/restore`),
+  mealPlan: (id) => request('GET', `/v1/meals/${id}/plan`),
+  /** Start, tick off or pin one task; answers with the new plan. */
+  updateTask: (id, key, body) => request('PUT', `/v1/meals/${id}/tasks/${encodeURIComponent(key)}`, { body }),
+  resetMeal: (id) => request('POST', `/v1/meals/${id}/reset`),
+  graphs: () => request('GET', '/v1/graphs'),
+  recipeGraph: (id) => request('GET', `/v1/recipes/${id}/graph`),
+  upgradeRecipe: (id, body = {}) => request('POST', `/v1/recipes/${id}/graph/upgrade`, { body }),
+  queueUpgrades: (body) => request('POST', '/v1/upgrades', { body }),
+  upgradeJob: (id) => request('GET', `/v1/upgrades/${id}`),
+  reviewItems: (params = {}) => request('GET', `/v1/review?${new URLSearchParams(params)}`),
+  resolveReview: (body) => request('POST', '/v1/review', { body }),
 };
 
-export const imageUrl = (hash) => `/v1/images/${hash}`;
+// The widths Sous scales a photo to (GET /v1/images/{hash}?w=). Without w,
+// the original, which can be tens of megapixels.
+export const IMAGE_WIDTHS = [320, 640, 1280];
+export const imageUrl = (hash, w) => `/v1/images/${hash}${w ? `?w=${w}` : ''}`;

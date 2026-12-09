@@ -25,7 +25,11 @@ const HeaderCaller = identity.CallerHeader
 const instructions = `Sous is a household's shared recipe collection. You can search, read, create, edit, delete and restore recipes, and set your own favourite and want-to-cook flags.
 Every write is attributed to the person this connection names (the X-Sous-Person header, or the Outpost login) and is recorded in the change log as made via MCP.
 To edit or delete a recipe, first call get_recipe and pass its version back; if someone changed it since, you get a stale error with the current recipe to retry against.
-Deletes are soft: a deleted recipe goes to the trash and restore_recipe brings it back.`
+Deletes are soft: a deleted recipe goes to the trash and restore_recipe brings it back.
+To plan a meal of several recipes (a holiday dinner), describe the kitchen with get_kitchen and update_kitchen, set step timing on the recipes, create the meal with create_meal, then read its timeline with plan_meal.
+Recipes saved before meal planning have no step timing: list_recipes_needing_timing finds them, get_step_timing shows each step with Sous's guess, and set_step_timing saves timing without touching the steps' words. The fill_step_timing prompt walks through it.
+A step graph describes a recipe's method more finely, as atomic actions joined by what they make and use: get_recipe_graph reads one, validate_recipe_graph checks a draft, set_recipe_graph saves it and delete_recipe_graph takes it away. plan_meal plans a dish from its step graph once the graph is past a draft, its words unchanged and without errors, so its independent actions overlap; otherwise from its step timing. get_recipe_graph shows the step timing a graph comes to.
+To give a recipe a step graph, draft its structure with draft_recipe_graph (list_recipes_without_graph finds the ones to do): Sous's own decision model labels each action with a confidence, and list_review_items and resolve_review_items go through what it wasn't sure of. If Sous has a graph model of its own, upgrade_recipe and upgrade_recipes do the drafting too. The upgrade_step_graphs and review_session prompts walk through it.`
 
 const importInstructions = `
 To add a recipe from a web page, call import_recipe with its link; check the draft it returns, then save it with create_recipe, or pass save=true to save it as read.`
@@ -61,6 +65,10 @@ func New(svc *recipes.Service, log *slog.Logger, version string, opts ...Option)
 	})
 	t := &tools{svc: svc, log: log, importer: o.importer}
 	register(server, t)
+	registerMeals(server, t)
+	registerTiming(server, t)
+	registerGraph(server, t)
+	registerUpgrade(server, t)
 	if t.importer != nil {
 		registerImport(server, t)
 	}
@@ -138,6 +146,14 @@ func (t *tools) toolError(tool string, err error) error {
 			`Add a header naming your Sous username to this MCP server in your client's config, ` +
 			`for example "headers": {"X-Sous-Person": "alice"}, or connect through the Outpost login gateway.`)
 	case recipes.CodeStale:
+		if cur := staleCurrent(e); cur != nil {
+			b, err := json.Marshal(cur)
+			if err != nil {
+				return t.toolError(tool, err)
+			}
+			return fmt.Errorf("%s: %s\nAs it stands now follows; reapply your change to it and retry with its version.\n%s",
+				e.Code, e.Message, b)
+		}
 		if e.Current != nil {
 			cur, err := json.Marshal(e.Current)
 			if err != nil {
@@ -148,6 +164,20 @@ func (t *tools) toolError(tool string, err error) error {
 		}
 	}
 	return errors.New(e.Code + ": " + e.Message)
+}
+
+// staleCurrent is a meal's, the kitchen's or a step graph's current state
+// on a stale error.
+func staleCurrent(e *recipes.Error) any {
+	switch {
+	case e.CurrentMeal != nil:
+		return e.CurrentMeal
+	case e.CurrentKitchen != nil:
+		return e.CurrentKitchen
+	case e.CurrentGraph != nil:
+		return e.CurrentGraph
+	}
+	return nil
 }
 
 // add registers a tool whose input and output schemas come from

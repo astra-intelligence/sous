@@ -2,12 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <!-- Recipe figures ("350-400", "1 2 3") aren't phone numbers. -->
+    <meta name="format-detection" content="telephone=no" />
     <meta name="theme-color" content="#fafbfc" />
     <meta name="description" content="The household’s recipes, ready to cook from." />
     <!-- Stamped at build; the service worker checks it so it never caches a
          login page or another build's shell as this one (web/build/pwa.js). -->
     <meta name="sous-build" content="%SOUS_BUILD%" />
+    <!-- Outpost's theme, as --op-* properties Sous's own tokens take
+         (src/styles/tokens.css). It 404s without Outpost, and the fallbacks
+         stand. Linked ahead of the build's CSS, and left out of the bundle. -->
+    <link rel="stylesheet" href="/.outpost/theme.css" vite-ignore />
     <!-- With credentials, so the Outpost gateway lets the manifest through. -->
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />

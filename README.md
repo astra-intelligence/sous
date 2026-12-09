@@ -19,8 +19,18 @@ it keeps lives in one folder you can back up.
   the text. A "Save to Sous" Siri Shortcut saves a link without opening Sous.
 - **Find what to cook.** Browse by course, search by title, tag or
   ingredient, or find recipes that use what you have.
+- **Scale a recipe.** Set how many it serves (or ×½ to ×4 when it doesn't
+  say), and the ingredients follow, rounded to amounts you can measure:
+  6 tsp becomes 2 tbsp, a third of a carrot becomes a half. Cook mode uses
+  the same amounts. Read any recipe in metric or US units, oven
+  temperatures in the method included.
 - **Cook mode.** One step at a time in large type, with ingredients to tick
   off, timers that start from the step's own wording, and the screen kept on.
+- **Holiday meals.** Plan several recipes for one sitting. Sous lays every
+  step out around your ovens (one temperature at a time), burners and hands,
+  moves make-ahead work into the days before, checks each dish has a serving
+  dish, and on the day runs the meal as a live checklist that re-plans when
+  you fall behind.
 - **Shared, but personal.** One library for the household; favorites and
   want-to-cook are each person's own, every change records who made it, and
   deleted recipes can be restored.
@@ -96,6 +106,8 @@ bookmarklet, the iOS Shortcut and moving from Mela.
   a phone.
 - [Getting recipes in](docs/importing.md): links, the bookmarklet, the iOS
   Shortcut, and moving from Mela.
+- [Holiday meals](docs/meals.md): planning a meal of several recipes,
+  describing your kitchen, step timing, and cooking it on the day.
 - [AI agents and the API](docs/agents.md): connecting MCP clients, and the
   REST API.
 - [Developing Sous](docs/development.md): building from source, the web UI,

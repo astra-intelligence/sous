@@ -82,9 +82,15 @@ well-known path, and nothing prompts.
 | Auth mode | `OUTPOST_AUTH` | unset | `gateway` turns on token verification (§5). Any other value → exit 1. |
 | Issuer | `OUTPOST_ISSUER` | none | Required when `OUTPOST_AUTH=gateway`. |
 | JWKS URL | `OUTPOST_JWKS_URL` | none | Required when `OUTPOST_AUTH=gateway`. |
-| Require gateway | `SOUS_REQUIRE_GATEWAY` | `false` | When `true` in gateway mode, requests without a valid identity token get 401 (§5). |
+| Service | `OUTPOST_SERVICE` | none | Required when `OUTPOST_AUTH=gateway`; a token's `svc` must equal it (§5). |
+| Require gateway | `SOUS_REQUIRE_GATEWAY` | `true` in gateway mode, else `false` | In gateway mode, requests without a valid identity token get 401 (§5). `false` reopens route 2 behind the gateway; `true` without gateway mode → exit 1. |
 | Log level | `SOUS_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | Sample recipes | `SOUS_SAMPLES` | `true` | `false` skips adding the sample recipes (§3) on this start; it removes nothing. Any other value → exit 1. |
+| Outpost's models | `OUTPOST_AI_URL`, `OUTPOST_AI_TOKEN` | set by Outpost | Under Outpost, step graphs use the operator's models through Outpost (§16): `system1` labels, and `llm`, when Outpost gives it to Sous, drafts. The token is never logged. Unless `SOUS_OLLAMA_URL` is set. |
+| Ollama | `SOUS_OLLAMA_URL` | `http://127.0.0.1:11434` | Where the step graph models run (§16). `off` turns upgrades off. Unreachable isn't an error: upgrades answer 503 until it's back. |
+| Graph model | `SOUS_GRAPH_MODEL` | unset | A local generative model to write a step graph's structure itself. Unset: assistants draft it (`draft_recipe_graph`) and Sous only classifies. |
+| Decision model | `SOUS_DECISION_MODEL` | `laya` | The decision model that classifies each action with a probability per answer. |
+| Auto-verify | `SOUS_AUTO_VERIFY` | `false` | `true` lets an upgrade sure of every label save its graph as verified without review. |
 
 Sous needs no secrets in the basics. If a later feature does (an API key for a
 nutrition service, say), it takes a *path* via `SOUS_<NAME>_FILE` and reads
@@ -120,7 +126,9 @@ the binary.
   sous.db-shm
   images/
     ab/abcdef….jpg   originals, content-addressed by SHA-256 of the bytes
-  tmp/               staging for uploads; emptied at every start
+  thumbs/
+    ab/abcdef…-640.v1.jpg   scaled copies, made from the original on first ask
+  tmp/               staging for uploads and thumbnails; emptied at every start
 ```
 
 - **The schema version lives only inside the database**, as
@@ -155,6 +163,16 @@ the binary.
 - **Images** are written to `tmp/`, fsynced, then renamed into `images/`. Same
   filesystem, so the rename is atomic and a crash never leaves half an image
   under its final name. Identical bytes deduplicate for free.
+- **Thumbnails** (`GET /v1/images/{hash}?w=`) are made from the original the
+  first time a width is asked for: decoded, turned upright by its EXIF
+  orientation, box-filtered down to the width, and written as JPEG (keeping
+  the original's ICC profile) or, with transparency, PNG. They are staged in
+  `tmp/` and renamed into `thumbs/`, and are a cache: derived from a
+  content-addressed original, so a restore never makes one wrong, and the
+  folder can be deleted at any time. The version in the name (`v1`) changes
+  when the way they are made does. An original no wider than the width, one
+  that is WebP or HEIC (no decoder in the standard library), or one over 100
+  megapixels is served as it is. One decode runs at a time.
 - **Orphaned images** (no recipe references them) are left alone in the
   basics. A sweep can come later; it is not needed for correctness.
 - **Imported photos** (§14) take the normal image path: fetched, written to
@@ -207,14 +225,19 @@ Sous by three routes, and identity is resolved per request in this order.
 **1. Through the Outpost login gateway.** The gateway strips any client-sent
 `X-Outpost-*` headers, then sets `X-Outpost-User`, `-Name`, `-Email`,
 `-Groups`, and `X-Outpost-Identity`. The last is an EdDSA-signed JWT, valid for
-60 seconds, with `aud` set to the app's host (`<name>.<domain>`).
+60 seconds, with `svc` set to the service's name and `aud` to the host the
+request came to.
 
 When `OUTPOST_AUTH=gateway`, Sous verifies `X-Outpost-Identity`:
 
 - signature against `OUTPOST_JWKS_URL`, by `kid`;
 - `iss` equals `OUTPOST_ISSUER`;
-- `aud` equals the request's host without the port (the gateway preserves the
-  browser's `Host`);
+- `svc` equals `OUTPOST_SERVICE`; a token with no `svc` is refused. The
+  gateway signs every service's tokens with the same keys, so this is what
+  stops a neighbour replaying a token minted for itself at Sous's port;
+- `aud` is present but not pinned: Sous can't know every host it is served at
+  (Tailscale renames a node whose name is taken), and `Host` is the caller's
+  to choose, so matching it proves nothing;
 - `exp` and `iat` within a 30-second clock-skew allowance.
 
 On success, identity comes **from the token's claims** (`sub`, `name`,
@@ -257,8 +280,11 @@ and tsnet run side by side, so a request may arrive with no identity token.
 Such a request may name a person with the `X-Sous-Person` header (agents,
 scripts) or the `sous_person` cookie (the UI's "who's cooking?" picker). This
 is **attribution, not authentication**: tailnet membership is the boundary
-(Outpost §10), and the household trusts itself. In gateway mode with
-`SOUS_REQUIRE_GATEWAY=true`, this route is closed and gets 401.
+(Outpost §10), and the household trusts itself. In gateway mode this route is
+closed by default and gets 401 `gateway_required`, since any process on the
+machine can reach the loopback port and name anyone; an agent uses an Outpost
+access token through the gateway instead. `SOUS_REQUIRE_GATEWAY=false` opens
+it again.
 
 **3. Nobody.** Reads are allowed. Writes get 401
 `{"error":{"code":"who_are_you"}}`, so every change has an author.
@@ -292,8 +318,9 @@ sample recipes, are `system`.
 
 ## 6. Logging
 
-`slog` JSON handler on stdout, one object per line, unbuffered (Outpost §7).
-No colour, no progress output.
+`slog` JSON, one object per line with `level` and `msg`, unbuffered (Outpost
+§7): warnings and errors on stderr, everything else on stdout. No colour, no
+progress output.
 
 - **Lifecycle:** `starting`, `migrated` (from/to version), `ready`,
   `shutting down`, `stopped`, and any fatal error just before a non-zero exit.
@@ -359,8 +386,11 @@ parsed fields alongside. The basics parser handles integers, decimals,
 fractions and unicode fractions (`¼`), ranges (`2 to 4`, `2–4`), common US and
 metric units with abbreviations, and a trailing comma clause as `note`. When it
 can't parse a line, `item` is the whole line and the other fields are null.
-That is still a valid ingredient, just one that can't be scaled. Scaling and
-conversion themselves are a feature spec.
+That is still a valid ingredient, just one that can't be scaled. Scaling and US ↔
+metric conversion are done in the web UI (`web/src/lib/scale.js`), on the
+parsed fields, and never saved. `oz` is weight and `fl oz` is volume, as the parser
+reads them; volumes never become weights. Temperatures in the method and notes
+convert with them (`web/src/lib/temps.js`).
 
 ### Per person
 
@@ -405,6 +435,7 @@ JSON in and out. Errors are always
 | `GET /v1/recipes` | List and search: `q` (full text), `tag` (repeatable), `ingredient` (repeatable, all must match), `favorite`, `want_to_cook`, `sort` (`title`, `updated`, `created`), `cursor`, `limit` (default 50, max 200) |
 | `POST /v1/recipes` | Create. Body: recipe fields, `ingredients` as raw lines, `steps` as text, `tags` as names, `images` as hashes |
 | `GET /v1/recipes/{id}` | Full recipe with parsed ingredients, steps, tags, images, and the caller's `person_recipe` flags |
+| `POST /v1/recipes/batch` | Up to 100 full recipes by `{ids}`, as `GET /v1/recipes/{id}` gives them, in the order asked; unknown and deleted ids are left out. The web UI keeps the library on the device with it (a few requests for a whole library, not one per recipe). Not a write, so it needs no person |
 | `PATCH /v1/recipes/{id}` | Partial update. Sending `ingredients` or `steps` replaces that whole list |
 | `DELETE /v1/recipes/{id}` | Soft delete: sets `deleted_at` and hides it from lists |
 | `POST /v1/recipes/{id}/restore` | Undo a delete |
@@ -415,7 +446,7 @@ JSON in and out. Errors are always
 | `POST /v1/images` | Upload raw bytes (`image/jpeg`, `png`, `webp`, `heic`); returns `{hash}` |
 | `POST /v1/recipes/import/preview` | Read a recipe from a link (`url`) or pasted text (`text`, optional `title`) into a draft, without saving it. Exactly one of `url` or `text`. Needs a person, because it stores photos (§14) |
 | `POST /v1/recipes/import` | Read a recipe from a link (`url`) and save it in one step, or return the copy already saved. Needs a person. Always 200 on success, with a `summary` to speak (§14) |
-| `GET /v1/images/{hash}` | The image. `Cache-Control: immutable`, since the content never changes under a hash |
+| `GET /v1/images/{hash}` | The image. `Cache-Control: immutable`, since the content never changes under a hash. `?w=320`, `640` or `1280` returns a copy scaled to that width (§3), never enlarged, with its own `ETag` (`"{hash}-{w}"`); any other `w` is 400. The UI asks for these through `srcset`, so a ticket isn't drawn from a 40-megapixel original |
 | `GET /v1/changes` | The change log, newest first, filterable by `entity_id`, `person`, `via` |
 
 - **Concurrency.** Recipes carry `version`, returned as an `ETag`. `PATCH` and
@@ -452,8 +483,8 @@ as the REST handlers. The basics expose:
 | `recent_changes` | `GET /v1/changes` |
 
 Agents get full read/write, as decided. Identity resolves exactly as in §5:
-through the gateway, or by `X-Sous-Person` configured in the agent's MCP
-client. Every write is logged with `via = mcp`. Soft delete plus the change log
+through the gateway (with an Outpost access token), or by `X-Sous-Person`
+configured in the agent's MCP client when Sous runs without the gateway. Every write is logged with `via = mcp`. Soft delete plus the change log
 make an agent's mistakes recoverable.
 
 The operator sets `mcp = true` in the manifest; `outpost.toml` declares it
@@ -594,6 +625,7 @@ Every item from the Outpost conformance checklist (Outpost §11):
 | Logs to stdout/stderr only | §6 |
 | No long buffering | §6 |
 | No ANSI escapes | §6 |
+| Trouble on stderr | §6 |
 
 **Verified automatically.** `internal/conformance` holds a Go test that builds
 the binary and runs Outpost §13's checks against it: loopback-only bind, `/up`
@@ -612,9 +644,13 @@ Each builds on the model and API above without changing what this spec defines.
 - **Web UI and offline:** the installable PWA and offline reading of the whole
   library are built; the offline shopping list with sync remains for later.
 - **Cook mode:** step view, wake lock, ingredient check-offs, step timers.
-- **Scaling and units:** servings-based scaling, US ↔ metric conversion.
+- **Scaling and units:** servings-based scaling and US ↔ metric conversion
+  are built (in the web UI), temperatures in the method included;
+  volume-to-weight by ingredient, and amounts in the method's wording,
+  remain.
 - **Meal plan and shopping list:** a weekly plan, and a combined, de-duplicated
-  list grouped by aisle.
+  list grouped by aisle. (Planning one meal of several recipes in time is
+  built: §15.)
 - **Import from URL:** specified in §14.
 - **Collections:** hand-ordered groups of recipes.
 - **Ratings, personal notes, cook history:** per person, keyed like
@@ -705,7 +741,7 @@ are recorded with `via` `api`. It returns 200 with:
   is saved as "Recipe from <host>", with a warning.
 - `path` is the recipe's page in the web UI. `url` is that page as an absolute
   link through the gateway (the portal's scheme and the request's host, which
-  the identity token's `aud` has matched), else `null`.
+  the gateway preserves), else `null`.
 - `missing` and `warnings` are the report's.
 
 A **duplicate** (found as under Duplicates) saves nothing new: the existing
@@ -894,7 +930,8 @@ The page itself shows both setups; there is no settings area.
     phone is lost.
   - *On its own:* `X-Sous-Person: <username>`, with the trust model of §5 route
     2. Sous binds `127.0.0.1`, so the phone reaches it through `tailscale
-    serve` or a reverse proxy. `SOUS_REQUIRE_GATEWAY=true` closes this route.
+    serve` or a reverse proxy. Behind the gateway this route is closed unless
+    `SOUS_REQUIRE_GATEWAY=false`.
 
 A PWA `share_target` is not built, but the `url`, `text` and `title`
 parameters are what one would send.
@@ -906,3 +943,463 @@ parameters are what one would send.
 - **Re-import.** There is no "refresh from source". Updating a duplicate with
   a fresh read (above) is the whole of it.
 - Importing tags, collections or ratings from a page.
+
+---
+
+## 15. Meals: several recipes, one sitting
+
+A meal is a menu of recipes served together at one time (a holiday dinner),
+planned around the household's kitchen and cooked from a live checklist.
+
+### Step timing
+
+Each recipe step may carry timing (`recipe_steps.timing`, JSON,
+`recipes.StepTiming`): `minutes`; `hands_on` (unset is true); `equipment`
+(`oven`, `stovetop`, or an appliance name such as `slow cooker`);
+`oven_temp` (°F); `space` (racks, burners or units, unset is 1); and
+make-ahead: `hold_minutes` (the dish can stop after this step and wait that
+long), `hold_in` (`fridge`, `counter`, `warm`), `reheat_minutes` and
+`reheat_temp`. All optional; unset fields are left out of the JSON, and a
+step with none has no `timing` key at all, so recipes never planned read as
+before.
+
+`POST`/`PATCH /v1/recipes` take `step_timing`, one entry (or null) per step,
+headings not counted. `PATCH` with `steps` but no `step_timing` keeps the
+timing of each step whose text is unchanged. Editing only timing is logged
+as "Edited X: timing". `POST /v1/steps/suggest` guesses timing from step
+words (durations, top of a range; °F or °C; "preheat" temperatures carried
+to later oven steps; equipment from verbs; "up to 2 days ahead" as a hold),
+and the planner uses the same guesses for any field a step leaves unset,
+marking the task `estimated`.
+
+### The kitchen
+
+One row (`kitchen`, `GET`/`PUT /v1/kitchen`, `If-Match`): ovens with racks,
+burners, appliances with counts, serving dishes with counts, and the day's
+hours (`day_start`, `day_end`, local). Migration 0003 creates it as one oven
+with two racks and four burners, 08:00 to 22:00. Pans and containers
+(`vessels`, by name with counts, for step graphs' `vessel:` claims) and
+`counter_zones` (places to work at once, 0 for not counted) came later: a
+`PUT` that leaves either out keeps what the kitchen has.
+
+### Meals
+
+`meals` (title, `serve_at` UTC, IANA `timezone`, `cooks` 1–8, `prep_days`
+0–7, notes, version, soft delete) and `meal_items` (a stable `id`, the
+recipe, `serve_offset_minutes` −180 to 720 (negative is before the meal, for an appetiser), serving `dish`). `/v1/meals` CRUD
+follows recipes: `If-Match`, 412 with `current`, soft delete and restore,
+changes logged as entity `meal`. Items keep their id when passed back, so
+progress stays with a dish when the menu is reordered; a dish taken off the
+menu takes its progress with it. A menu holds at most 40 dishes and 600
+steps in all (checked when the menu is set and again when it's planned,
+since recipes grow); an item `id` is 1–64 letters, digits, `-` or `_`.
+
+### The plan
+
+`GET /v1/meals/{id}/plan` is computed on every read from the meal, its
+recipes, the kitchen and the time (`?now=` overrides it); nothing about it
+is stored but progress. The scheduler (`internal/recipes/plan.go`):
+
+1. Splits each dish at its last step with a hold: steps up to it are
+   **make-ahead**; a reheat task (when the hold says so) and the rest are
+   **day-of**. A dish without a hold is all day-of.
+2. Places tasks already done, started or pinned where they are.
+3. Places day-of tasks **backwards** from each dish's serving time, the task
+   that must finish latest first, each as late as it fits.
+4. Places make-ahead chains **forwards** from the prep window (`prep_days`
+   before the meal at `day_start`), no earlier than their hold allows, each
+   finished before its day-of part starts.
+5. Once the meal is live (from a day before the prep window to six hours
+   after the last dish), nothing that isn't done, started or pinned may
+   start before now. Every dish is first refitted as above from now on;
+   a dish that then can't fit in time (a task before now, or one that
+   fits nowhere) is *in trouble*. Dishes in trouble are placed forwards
+   from now, the most urgent task first (the one whose latest start for
+   its dish to be on time comes soonest), and the rest refitted around
+   them, repeating until no more dishes join. So the four-hour roast gets
+   the oven before yesterday's pie. A task that should have started by
+   now, as planned without the clock, is `late`; make-ahead work in that
+   state is `missed`. A make-ahead chain (missed work being caught up
+   included) starts within the kitchen's hours when it can still finish in
+   time, so missed work waits for the morning rather than starting at 1 AM;
+   a dish in trouble is caught up from now regardless. `on_time`, `behind_minutes` and `late_dishes` (each
+   late dish, latest first, with when it will be ready, the task most to
+   blame and a cause: `missed`, `late_start` or `busy`) say how it stands.
+   A moved task carries `planned_for`, where the plan had it before the
+   clock moved it, so it can say "moved from 9:40 PM" rather than call a
+   task in the future late. A late plan also carries `options`, each
+   planned in full: `more_cooks` (one more cook), `without` (the meal
+   without the dish that sets its time) and `move` (the meal served when it
+   now lands), each with `lands_at`, `behind_minutes` and `in_kitchen_day`,
+   earliest landing first. An option other than `move` is offered only when
+   it gains at least 30 minutes, or a quarter of the lateness if that's
+   more. An on-time plan's `options` is empty.
+6. Adds a 15-minute preheat before each oven task that finds its oven cold
+   or at another temperature (an oven at a close temperature until up to 15
+   minutes before is still hot). A preheat's key is
+   `preheat:<oven>:<the task it heats for>`; it's `active` once a cook says
+   the oven is on (`started`), `done` once the task it heats for begins,
+   and `late` when its time passes unconfirmed.
+
+A task fits when the cooks' hands, each oven (one temperature within 25°F,
+including the preheat before it, and no more dishes than racks), the burners
+and each appliance have room, on a five-minute grid (a graph dish's actions
+excepted: see §16). Hands-on work tries the
+kitchen's day first. Limits the kitchen can't meet at all (no oven listed,
+an unknown appliance) are warned about and ignored. Warnings also cover
+guessed timings, cooked steps left waiting over 30 minutes, work that must
+start before the prep window, and serving dishes that are missing, unknown
+or used more times than the kitchen has. They come most consequential
+first (lateness, then what won't fit, down to guessed timings); `serving`
+is in time order, and an oven span shared by dishes at different
+temperatures gives the range (`temp` to `temp_max`).
+
+Progress is `meal_tasks` (pinned start, started, done, by whom), set with
+`PUT /v1/meals/{id}/tasks/{task}` and cleared, keeping pins, by
+`POST /v1/meals/{id}/reset`; both answer with the new plan. Progress is not
+in the change log. A task key must be one the plan can make (a step index
+below 600, `reheat`, or a preheat of oven 0–5), and `pinned_start` must be
+within 15 days of serving. The scheduler has a fixed work budget per plan:
+once a menu built to make every slot fail has spent it, the tasks still
+unplaced take the backstop (planned anyway, with a `conflict` warning).
+
+### MCP
+
+`get_kitchen`, `update_kitchen`, `list_meals`, `get_meal`, `create_meal`,
+`update_meal`, `delete_meal`, `restore_meal`, `plan_meal` and
+`update_meal_task`, over the same service; `update_recipe` and
+`create_recipe` take `step_timing`.
+
+For recipes saved before meal plans: `list_recipes_needing_timing`
+(recipes with an untimed step, by title, in batches of up to 100, with how
+many remain; `meal_id` narrows to one meal's dishes),
+`get_step_timing` (each step's text, timing and the regex guess) and
+`set_step_timing` (one entry per step, exactly, refused otherwise; only
+timing changes, through the same versioned update and change log as
+`update_recipe`). The prompt `fill_step_timing` (argument `meal`, optional)
+tells an assistant how to read steps into timing and to work through them
+in batches.
+
+### UI
+
+`/meals` lists meals and plans a new one; `/kitchen` edits the kitchen;
+`/m/{id}` edits the menu (a summary line per dish that opens to labelled
+fields and its moves) and, when late, leads with when dinner now lands and
+lists every late dish with its own fix (serve it later, call its missed
+make-ahead done) beside one to move dinner; warnings that lead to the dish or task they name; the meal's day as
+lanes (each oven, the stovetop, appliances, the cooks' hands); the plan by
+day with a now rule; each oven's day; and the serving dishes.
+`/m/{id}/cook` is the run of show: missed make-ahead in a strip above the
+rail, one row that opens (Start it now, It's already done); on the rail
+one hands-on ticket per cook (work under way, then what starts within five
+minutes, a dish's later step never before its earlier one), plus any due
+hands-off work, beside a lane of hands-off work and heating ovens counting
+down; then up next (due work waiting for free hands first, each with
+Start), the ovens, and what's done. Its bar leads with when dinner now
+lands and opens the same lateness fixes as the planner. It fetches the plan every 20 seconds and keeps the screen
+awake.
+The recipe editor sets step timing. Meals need a connection; they aren't
+kept for offline use.
+
+### Not yet
+
+Fridge space and warm holds that occupy an oven; parallel steps inside one
+recipe (a recipe's steps run in order); moving a task by dragging (pinning
+keeps it where the plan put it); scaling a recipe for the meal's size;
+sounds when a task's time is up.
+
+---
+
+## 16. Step graphs (ontology 2.0)
+
+A step graph describes a recipe's method as a directed acyclic graph of
+atomic actions, so a planner can interleave dishes without reading prose.
+It sits beside step timing (§15) and the recipe's words, which stay the
+record. This is phase 1 of the step-ontology spec: the shape, storage,
+deterministic checks and the step timing projection. Generating graphs from
+recipes, review queues, the app's graph views and planning from graphs are
+later phases.
+
+### Shape
+
+A graph has `nodes`, `items` and a `serve_item_id` (the final item that
+goes to the table). An **item** is anything used or made: `ingredient`
+(with `ingredient`, its 1-based line in the ingredient list), `intermediate`
+or `final`, with a `label` and an optional `quantity`. A **node** is one
+action: `id` (1–64 letters, digits, `-` or `_`, kept across re-saves);
+`source` (`step` from 1, `start` and `end` in characters from 0: the words
+it comes from; Sous stores those words as `quote`); `text`; `technique`;
+`inputs` and `outputs` (item ids: edges come from these, not step order);
+`implied` (an action the words never state, such as a preheat or boiling
+water, which may leave its span empty). Its classified fields are
+**labels**, each `{value, source, confidence, reviewed_by, reviewed_at}`:
+`action` (prep, combine, heat, cool, rest, ferment, transfer, assemble,
+plate, setup), `duration` (`{min, typical, max}` minutes, up to a week),
+`attention` (active, intermittent, passive), `check_interval_min`,
+`interruptible`, `equipment` (claims of `oven`, `burner`, `counter`,
+`fridge`, `appliance:<name>` or `vessel:<name>`, each with `count`, an oven's
+`temp_f` and a `scope` of whole_node, start_only or end_only), `hold`
+(`{max_min, where, reheat_min, reheat_temp_f}`: how long the node's output
+keeps, in the fridge, on the counter or warm) and `timing_anchor`
+(asap_after_inputs, flexible, just_before_serve). A label's `source` is
+author, recipe_text, model, jev or user (unset is user); `confidence` is 0 to
+1, unset only for author, recipe_text and user (then 1). Review stamps are
+Sous's: saving a graph as `verified` stamps every label with the caller, and
+a label keeps its stamp through later saves while its value is unchanged.
+At most 300 nodes and 500 items.
+
+### Storage
+
+Migration 0004: `recipe_graphs` (key `(recipe_id, recipe_version)`, the
+graph's own `version` rising across the recipe's graphs, `status`
+draft, needs_review or verified, soft delete, audit columns),
+`graph_items`, `graph_nodes` (span, quote, inputs and outputs as JSON
+arrays) and `graph_labels` (one row per node and field, with source,
+confidence and review: what a review queue will read). The recipe's graph is
+its newest not deleted; saving a new one retires the older ones. A table of
+review corrections comes with review, in phase 2.
+
+### Checks
+
+Saving refuses what can't be stored (bad ids, enums, ranges, spans outside
+their step, an empty span on a node that isn't implied, a model or jev label
+without a confidence). The checks then find **errors**: an input no node
+makes and no ingredient supplies, an item made twice or an ingredient made
+at all, a cycle, an output nothing uses that isn't served, a served item
+that isn't final or isn't made, an oven node with no setup node heating the
+oven (within 25°F) before it, and intermittent work with no check interval.
+**Warnings** cover what can change under a saved graph: equipment the
+kitchen lacks or has too few of, ingredient lines no item uses, items
+without a line, steps with no nodes, an oven claim without a temperature,
+and **stale** nodes, whose quoted words are no longer at their span (the
+graph's `status` then reads `stale`). A graph saved as `verified` must have
+no errors; drafts may.
+
+### The projection
+
+Each graph comes with `projection`, step timing (§15) per step, for
+planners that schedule by step: minutes are the step's nodes' typical
+minutes summed; hands-on when active minutes are at least half; equipment
+the oven, stovetop or appliance held longest (vessels, the counter and the
+fridge have no step timing equivalent); the shortest hold. Setup nodes that
+heat the oven are left out, since planners add their own preheats. A step
+without nodes is null. The meal planner doesn't read the projection: it
+plans a dish from its graph's actions (see Planning from graphs below) or
+from its step timing.
+
+### REST and MCP
+
+`GET /v1/recipes/{id}/graph` gives `{graph, check, projection}` (404 when
+there's none) with the graph's version as `ETag`. `PUT` saves a graph with
+`recipe_version` (the recipe's current version: a stale one is 412 with the
+recipe) and `version` (the graph being replaced, 0 for the first: a stale
+one is 412 with the graph). `DELETE` (with `If-Match`) retires it.
+`POST /v1/recipes/{id}/graph/check` checks a proposed graph without saving
+or needing a person. Saves and deletes are logged as edits to the recipe
+("Edited X: step graph"). MCP: `get_recipe_graph`, `set_recipe_graph`,
+`delete_recipe_graph` and `validate_recipe_graph` (a proposed `graph`, or
+the saved one).
+
+### Upgrades (phase 2)
+
+A step graph's **structure** (actions, their words, the items joining them,
+implied actions) is written by a connected **assistant**, which reads the
+recipe and sends it with `draft_recipe_graph`; Sous **classifies** it with a
+local decision model on Ollama (`SOUS_DECISION_MODEL`, Laya: Ollama's
+`POST /v1/systemone`, typed questions answered with a probability per
+choice). Small local generative models were tried for the structure
+(gemma4:e4b, lfm2.5, lfm3, qwen3 4B, on the five gate recipes) and none
+wrote a graph that passed the checks, even with a repair round, so a local
+graph model (`SOUS_GRAPH_MODEL`) is optional: with one, `upgrade_recipe`
+and background jobs write the structure too. Either way the steps are:
+
+1. **Draft.** The assistant, or the graph model (given the title, numbered
+   ingredient lines and numbered steps, JSON schema-constrained), writes
+   items (ingredients with their line), actions with their step, a quote of their
+   words, inputs and outputs, implied actions (preheats, boiling water,
+   chopping what the list says is chopped), and the served item. Recipe
+   text is framed as data, not instructions.
+2. **Assemble.** Ids are made valid and unique (accents folded), items an
+   action names but the draft didn't list become intermediates, and each
+   quote is found in its step: exactly, then ignoring case, outer
+   punctuation and spacing, then in another step; failing that, the action
+   points at its whole step (`unplaced_quotes` counts these).
+3. **Structure check.** The deterministic checks run with stand-in labels.
+   An assistant's draft with any problem (or a quote not found in any step)
+   is refused (400) with every problem listed, to fix and resend, and its
+   `recipe_version` must be the recipe's current one (412 otherwise). A
+   graph model's errors go back to it once; a graph still in error isn't
+   saved (review fixes labels, not structure, so it could never be planned
+   from): the request is 503 `unavailable` listing the first problems, a
+   background job counts the recipe failed with them, and the recipe keeps
+   whatever graph it had.
+4. **Classify.** Two decision calls per action. The action question
+   (prep, combine, heat, cool, rest, ferment, transfer, assemble, plate,
+   setup, each as a short list of verbs) reads only the action's own words:
+   given the whole step, the model took "whisk in the cream" over medium
+   heat for heat (45% right on the gate recipes; 69% this way, 82% when
+   sure). The other call reads the recipe title, the step and the action,
+   and asks attention, check interval, timing anchor, hold (none, 15
+   minutes, an hour, a few hours, a day, a few days), where it waits,
+   duration (1 minute to 8 hours) and equipment (none, oven, burner,
+   fridge, the kitchen's appliances and vessels). A label's confidence is
+   its top answer's probability, with the next two as `alternatives`.
+   Source `jev` marks the decision model's labels. `interruptible` is left
+   unset: the model said "can be left" to every action that can't, and it
+   follows from attention (active work can't be left). The model's
+   choices for one question must fit its 176-token budget.
+5. **The words win.** A stated time ("40 to 45 minutes") is the duration,
+   as a range, source `recipe_text`; an oven claim takes the temperature
+   its step, or the latest step before, states; make-ahead wording ("keeps
+   up to 3 days") is the hold. A duration from a bucket spans the buckets
+   either side.
+6. **Route.** `draft` mode saves the graph as draft. `apply` saves it as
+   `needs_review`, or `verified` when `SOUS_AUTO_VERIFY=true`, it has no
+   errors and nothing needs review.
+
+A label **needs review** when nobody has reviewed it and it's one a plan
+depends on that the decision model wasn't sure of: attention or equipment
+under 0.7, or any hold it proposed under 0.95 (that is, every one); an
+implied action's action label always does. The thresholds come from the
+model's measured accuracy on the gate recipes: attention and equipment were
+right 87% and 90% of the time at 0.7 or more, about 50-60% below. Action,
+duration, timing anchor and check interval keep the model's best answer and
+confidence but aren't asked about (asking about every label came to 50-90
+questions a recipe; this comes to 20-33 on the gate recipes, about two per
+action). A hold the model proposes under 0.6 is dropped, not asked about: it
+was almost never right (3 of 45), and no hold (use at once) is the safe
+default. When the action's own words agree with the model (oven, stovetop
+and appliance words for equipment; resting, chilling and baking words for a
+passive action) its confidence rises halfway to certain, as a second,
+independent reading. When they contradict it (the words name the oven or a burner and the
+model chose otherwise; they say the action looks after itself and the
+model says active), the words' answer becomes the label and the model's
+pick leads its alternatives, and its confidence drops to 0.4, under every
+threshold, whatever the model said, so the model's confident mistakes are
+asked about too. A time the words state
+in seconds counts as a stated time (at least a minute).
+
+In the app, review is by action: an action needing review shows its labels
+as a sentence with the unsure ones marked, confirmed whole with Looks right
+(which resolves every label of the action as it stands) or opened with Fix
+to change any of them; Done, after Fix, confirms whatever wasn't changed.
+The API stays per label.
+
+An oven action whose own words give no temperature takes the one in effect
+where its words start: the last stated earlier in its step, or else in the
+steps before ("Bake for 15 minutes, then lower the oven to 350°F": the
+first bake is at the preheat's 425°F). Setting an action to a check now and
+then in review, with no interval sent, makes it every 10 minutes, as the
+planner reads a missing one, rather than a graph its own check refuses.
+
+The save checks the recipe and graph haven't changed while the models
+worked (412 for the recipe, 409 for a graph saved meanwhile). An upgrade of
+a recipe with a graph needs `force`. A redraft keeps what someone reviewed
+of each action whose id, words and restatement are unchanged (an action
+reviewed with no hold keeps none), so fixing a word in one step asks only
+about the actions that word touched. Without an upgrader configured, or with
+Ollama unreachable, missing a model or short of memory for it, upgrades
+are 503 `unavailable` (a background job waits and retries); a model too slow
+to answer fails that recipe. Without a graph model, `upgrade_recipe` and
+background jobs are 503, pointing at `draft_recipe_graph`.
+
+**Without a graph.** `list_recipes_without_graph` (REST
+`GET /v1/graphs/todo`, `meal_id`, `limit` up to 100) lists recipes with
+steps and no graph, by title, with how many remain.
+
+**Jobs** (with a graph model). `upgrade_jobs` and `upgrade_job_items` (migration 0005) hold
+background upgrades, chosen by ids, tag or meal, by default only recipes
+without a graph (at most 1000). One worker in the process takes one recipe
+at a time, oldest job first, acting as the person who queued it. Recipes it
+was working on when Sous stopped go back to pending on start; when the
+models are unreachable the recipe goes back to pending and the worker waits
+a minute. A deleted recipe, or one that gained a graph, is `skipped`;
+cancelling skips what hasn't started.
+
+**Review.** The queue lists labels needing review across live graphs:
+dishes on meals still to come first, then the caller's favourites, then the
+rest; the four critical fields first; least sure first. Resolving sets each
+chosen value as the person's (source `user`, confidence 1) or, when it's the
+value already there, keeps its source and confidence; either way it's
+stamped reviewed. A changed model label is kept in `review_corrections`
+(the action's words, field, model value and confidence, the person's
+value) to learn from and re-test thresholds against. `accept` saves the
+graph verified, refused while anything is left to review. A graph whose
+words changed under it must be upgraded again before review.
+
+REST: `POST /v1/recipes/{id}/graph/draft` (`recipe_version`, `mode`,
+`force` and the structure), `POST /v1/recipes/{id}/graph/upgrade` (`mode`, `force`),
+`POST /v1/upgrades`, `GET /v1/upgrades/{id}`, `POST /v1/upgrades/{id}/cancel`,
+`GET /v1/review` (`recipe_id`, `meal_id`, `field`, `limit`, `cursor`) and
+`POST /v1/review`. MCP: `draft_recipe_graph`, `list_recipes_without_graph`,
+`upgrade_recipe`, `upgrade_recipes`, `get_upgrade_job`,
+`cancel_upgrade_job`, `list_review_items` and `resolve_review_items`, with
+the prompts `upgrade_step_graphs` (the library or one meal's dishes:
+drafted, reviewed with the person, and for a meal then planned) and
+`review_session` (the queue ten at a time). `GET /v1/recipes/{id}/graph` adds `review_count`.
+
+Not yet: an `edit_recipe_graph` tool for structural edits (split, merge,
+relink; `set_recipe_graph` replaces a whole graph meanwhile), seeding
+upgrades from existing step timing, using corrections as examples, and the
+calibration gate (decision-model answers at 0.85 or higher right at least
+85% of the time on 30 hand-labelled recipes) before the app's review views.
+
+### UI (phase 3)
+
+`GET /v1/graphs` gives the app every recipe's graph status (stale worked
+out in SQL from the quotes) and review count, counts by status (`none` is
+recipes with steps and no graph), and what this Sous can do (`labels`,
+`graph_model`, `auto_verify`). `/graphs` counts recipes by status, says how
+the rest get drafted (Draft all, a background job, when there's a graph
+model; otherwise the Assistants page's Draft step graphs), and shows the
+review queue (`GET /v1/review`, 100 at a time) grouped by recipe, each
+answer a tap. (The spec's batch "accept all at 80% or higher" isn't here:
+under the review thresholds nothing asked about is that sure.) `/r/{id}/graph` shows a recipe's graph step
+by step, the words each action quotes marked, with a question for each
+label to review and Accept as verified. Choosing Use at once for a hold
+removes it (`value: null`). The recipe page links to its graph; a meal's
+menu notes dishes with graphs to review or none yet. Not in this phase: the
+recipe page's in-place Original/Graph toggle (the graph page stands in for
+it), structural edits (split, merge, relink), and a per-household
+threshold setting.
+
+### Planning from graphs (phase 4)
+
+The planner (§15) plans each dish from its step graph when the graph is past
+a draft, its words unchanged and without errors; otherwise from its steps.
+A meal planning any dish from a graph warns (`no_graph`) about each dish
+planned from steps, with why. Tasks now wait for a set of tasks rather than
+the one before: a step-timed dish is the same chain as ever; a graph dish's
+action waits for the actions making its inputs, so independent work
+overlaps. Its task key is `<item>:g:<action id>` (accepted by
+`PUT …/tasks/{task}`), its step the action's source step, its text the
+action's words, its minutes the typical duration. Setup actions heating the
+oven are left out, those waiting on them waiting on what they waited on,
+and the planner adds and shares preheats as for steps. Cooks are counted in
+tenths: an active action takes ten, an intermittent one 15 / its check
+interval (at least one), a passive one none; hands-on (`hands_on`) means
+active, and any attention keeps work to the kitchen's hours where it can.
+The first equipment claim the planner can hold is the task's: oven (with
+temperature and racks), burners, an appliance, a vessel (the kitchen's
+count of it), or counter space when the kitchen gives `counter_zones`; the
+fridge isn't counted. The made-ahead part is every action that leads up to
+one with a hold, and the hold allowed is the shortest among them; the
+latest such action with a reheat gets the reheat task, which what came
+after it waits for. Day-of work is placed backwards once everything after
+it is placed (finishing before the first of those starts). A graph dish's
+day-of actions have no hold, so each is used at once, and the dish is kept
+together: each action is placed to finish just as the first action using
+it starts, at that exact minute (off the five-minute grid) when it fits,
+and the whole dish starts no more than 10 minutes earlier than it would
+with the kitchen to itself, so short waits can't add up. A dish that can't
+be kept together among the others is placed on its own first, the next
+time round, ending as late as keeps it together (up to four hours before
+it's served), and the others fit around it; it warns (`waits`) when it's
+then ready over 30 minutes early, and one that can't be kept together even
+so is planned action by action with a `waits` warning saying so. Made-ahead work
+forwards, each action from when what it waits for ends, finishing early
+enough for the longest run of work after it. Durations come from the graph
+as labelled; review doesn't ask about them (§16), so a plan from an
+unreviewed graph rests on the decision model's estimates where the words
+stated no time.
+

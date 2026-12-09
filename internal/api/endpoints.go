@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"reflect"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/sroberts/sous/internal/identity"
@@ -51,6 +52,8 @@ type endpoint struct {
 	Write   bool         // nobody gets 401 who_are_you
 	Spoken  bool         // errors carry a summary to read aloud
 	Limit   int64        // the request body limit; 0 when no body is read
+	IfMatch bool         // needs If-Match although not a PATCH or DELETE
+	Stale   *payload     // the 412 body, when it isn't a recipe's
 	Handle  func(w http.ResponseWriter, r *http.Request, c identity.Caller) error
 }
 
@@ -62,7 +65,7 @@ type api struct {
 func (a *api) svc() *recipes.Service { return a.d.Service }
 
 func (a *api) endpoints() []endpoint {
-	return []endpoint{
+	return append([]endpoint{
 		{Method: "GET", Path: "/v1/status", OpID: "getStatus",
 			Summary: "System status: version, schema version, auth mode, recipe count, storage size and gateway key health",
 			Resp:    jsonOf[recipes.Status](), Handle: a.status},
@@ -93,6 +96,11 @@ func (a *api) endpoints() []endpoint {
 				"answers with that copy, restored if it was in the trash. Errors carry a summary to read aloud",
 			Body: jsonOf[recipes.CaptureRequest](), Resp: jsonOf[recipes.CaptureResult](),
 			Errors: []int{422}, Write: true, Spoken: true, Limit: jsonLimit, Handle: a.importRecipe},
+		{Method: "POST", Path: "/v1/recipes/batch", OpID: "batchRecipes",
+			Summary: "Up to 100 full recipes by id, with the caller's flags, in the order asked. Unknown and " +
+				"deleted ids are left out. For keeping a copy of the library on a device; not a write, so it needs no person",
+			Body: jsonOf[recipes.BatchRequest](), Resp: jsonOf[recipes.Items[recipes.Recipe]](),
+			Limit: jsonLimit, Handle: a.batchRecipes},
 		{Method: "GET", Path: "/v1/recipes/{id}", OpID: "getRecipe",
 			Summary: "The full recipe, with the caller's flags. A deleted recipe has deleted_at set",
 			Resp:    jsonOf[recipes.Recipe](), Errors: []int{404}, Handle: a.getRecipe},
@@ -125,15 +133,15 @@ func (a *api) endpoints() []endpoint {
 			Body:    imagePayload, Resp: jsonOf[recipes.ImageRef](), Status: http.StatusCreated,
 			Errors: []int{415}, Write: true, Limit: imageLimit, Handle: a.uploadImage},
 		{Method: "GET", Path: "/v1/images/{hash}", OpID: "getImage",
-			Summary: "An uploaded image. Its content never changes under a hash",
-			Resp:    imagePayload, Errors: []int{404}, Handle: a.getImage},
+			Summary: "An uploaded image, or a copy scaled to a width. Its content never changes under a hash",
+			Query:   reflect.TypeFor[recipes.ImageQuery](), Resp: imagePayload, Errors: []int{400, 404}, Handle: a.getImage},
 		{Method: "GET", Path: "/v1/changes", OpID: "listChanges",
 			Summary: "The change log, newest first",
 			Query:   reflect.TypeFor[recipes.ChangeQuery](), Resp: jsonOf[recipes.ChangePage](), Handle: a.listChanges},
 		{Method: "GET", Path: "/v1/openapi.json", OpID: "getOpenAPI",
 			Summary: "This document",
 			Resp:    openapiPayload, Handle: a.openapi},
-	}
+	}, slices.Concat(a.mealEndpoints(), a.graphEndpoints(), a.upgradeEndpoints())...)
 }
 
 // New returns the handler for every /v1 route, registered from the route
@@ -285,8 +293,8 @@ func (a *api) previewImport(w http.ResponseWriter, r *http.Request, c identity.C
 }
 
 // importRecipe is a capture: the link read and saved in one call. url is
-// absolute only through the gateway, where the token's aud has already
-// matched the Host, and the portal gives the scheme.
+// absolute only through the gateway, which preserves the browser's Host, and
+// the portal gives the scheme.
 func (a *api) importRecipe(w http.ResponseWriter, r *http.Request, c identity.Caller) error {
 	if a.d.Importer == nil {
 		writeErrorFor(w, true, http.StatusServiceUnavailable, "unavailable", "importing from links is not available")
@@ -316,6 +324,19 @@ func (a *api) getRecipe(w http.ResponseWriter, r *http.Request, c identity.Calle
 		return err
 	}
 	writeRecipe(w, http.StatusOK, rec)
+	return nil
+}
+
+func (a *api) batchRecipes(w http.ResponseWriter, r *http.Request, c identity.Caller) error {
+	var in recipes.BatchRequest
+	if err := decodeJSON(r, &in); err != nil {
+		return err
+	}
+	items, err := a.svc().Batch(r.Context(), c, in.IDs)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, recipes.Items[recipes.Recipe]{Items: items})
 	return nil
 }
 
@@ -411,7 +432,11 @@ func (a *api) uploadImage(w http.ResponseWriter, r *http.Request, c identity.Cal
 }
 
 func (a *api) getImage(w http.ResponseWriter, r *http.Request, c identity.Caller) error {
-	f, meta, err := a.svc().Image(r.Context(), c, r.PathValue("hash"))
+	var q recipes.ImageQuery
+	if err := decodeQuery(r.URL.Query(), &q); err != nil {
+		return err
+	}
+	f, meta, err := a.svc().ImageAt(r.Context(), c, r.PathValue("hash"), q.W)
 	if err != nil {
 		return err
 	}
@@ -419,7 +444,12 @@ func (a *api) getImage(w http.ResponseWriter, r *http.Request, c identity.Caller
 	h := w.Header()
 	h.Set("Content-Type", meta.ContentType)
 	h.Set("Cache-Control", "public, max-age=31536000, immutable")
-	h.Set("ETag", `"`+meta.Hash+`"`)
+	// Each width is its own immutable resource.
+	tag := meta.Hash
+	if q.W != 0 {
+		tag += "-" + strconv.Itoa(q.W)
+	}
+	h.Set("ETag", `"`+tag+`"`)
 	h.Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(w, r, "", time.Time{}, f)
 	return nil

@@ -3,7 +3,7 @@
   // ingredient count, read across the top of a ticket.
   import { ticketTime } from '../lib/format.js';
 
-  let { recipe, size = 'm' } = $props();
+  let { recipe, size = 'm', count = true } = $props();
 
   const cells = $derived.by(() => {
     const r = recipe;
@@ -17,7 +17,7 @@
     const yieldText = r.yield_text?.replace(/^(yield|serves|makes):?\s*/i, '');
     if (r.servings && yieldText && /^\d+\s*(servings?|people)?$/i.test(yieldText)) out.push({ label: 'Serves', fig: String(r.servings) });
     else if (yieldText) out.push({ label: 'Yield', text: yieldText });
-    if (r.ingredients?.length) out.push({ label: 'Ingredients', fig: String(r.ingredients.filter((i) => i.item).length) });
+    if (count && r.ingredients?.length) out.push({ label: 'Ingredients', fig: String(r.ingredients.filter((i) => i.item).length) });
     return out;
   });
 </script>
@@ -43,8 +43,8 @@
     display: flex;
     flex-wrap: wrap;
     margin: 0;
-    border-top: 3px solid var(--ink);
-    border-bottom: 1.5px dashed var(--perf);
+    border-top: calc(var(--line) * 3) solid var(--ink);
+    border-bottom: calc(var(--line) * 1.5) dashed var(--perf);
   }
   .facts > div {
     display: flex;
@@ -66,14 +66,35 @@
     line-height: 1.25;
   }
   .fig {
-    font-size: 2.25rem;
+    font-size: calc(var(--rem) * 2.25);
   }
   .l .fig {
-    font-size: 3rem;
+    font-size: calc(var(--rem) * 3);
+  }
+  /* Narrower header column: smaller figures keep the facts on one row. */
+  @media (max-width: 1180px) {
+    .l .fig {
+      font-size: calc(var(--rem) * 2.25);
+    }
+    .l > div {
+      padding-right: var(--space-4);
+    }
+  }
+  /* A phone: one row for times and servings. */
+  @media (max-width: 760px) {
+    .l .fig {
+      /* A theme's face is wider than condensed Archivo, so its figures
+         drop a size and close up to keep the row. */
+      font-size: calc(var(--rem) * 1.875 - var(--themed) * 5);
+    }
+    .l > div {
+      min-width: 0;
+      padding-right: calc(var(--space-3) - var(--themed) * 4);
+    }
   }
   .unit {
     margin-left: 3px;
-    font-size: 0.8125rem;
+    font-size: var(--small);
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;

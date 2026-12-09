@@ -9,6 +9,36 @@ html {
   color: var(--ink);
   -webkit-text-size-adjust: 100%;
   scrollbar-color: var(--steel) transparent;
+  /* The page doesn't bounce at its ends or pull to refresh, as an app's
+     screens don't. */
+  overscroll-behavior-y: none;
+  /* What's scrolled to (a link's target, a focused control) stops below
+     the sticky masthead, not under it. */
+  scroll-padding-top: calc(var(--bar) + var(--space-3));
+}
+@media (max-width: 760px) {
+  html {
+    scroll-padding-top: 8rem;
+  }
+}
+
+/* Nor does it pinch-zoom: it scrolls, as an app does (main.js stops
+   WebKit's own pinch). Reading text is 17px, and cook mode's larger. */
+html,
+body {
+  touch-action: pan-x pan-y;
+}
+
+/* A double tap on a control is two taps, not a zoom. */
+a,
+button,
+input,
+select,
+textarea,
+label,
+summary,
+[role='button'] {
+  touch-action: manipulation;
 }
 
 body {
@@ -39,7 +69,7 @@ figure {
 h1,
 h2,
 h3 {
-  font-weight: 700;
+  font-weight: var(--weight-title);
   letter-spacing: -0.015em;
   text-wrap: balance;
   line-height: 1.15;
@@ -79,8 +109,8 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--red);
-  outline-offset: 2px;
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-gap);
 }
 
 /* A page heading takes focus only from the router, on arriving at the page,
@@ -91,7 +121,7 @@ h1[tabindex='-1']:focus {
 
 input,
 textarea {
-  caret-color: var(--red);
+  caret-color: var(--focus);
 }
 
 ::placeholder {
@@ -137,14 +167,14 @@ img {
 /* The perforation between a ticket's head and body. */
 .perf {
   border: 0;
-  border-top: 1.5px dashed var(--perf);
+  border-top: calc(var(--line) * 1.5) dashed var(--perf);
   margin: 0;
 }
 
 /* The steel rail tickets hang from. */
 .rail {
   height: 10px;
-  border-radius: 5px;
+  border-radius: calc(var(--radius) * 5 / 3);
   background: linear-gradient(var(--steel-hi), var(--steel) 55%, var(--steel-lo));
 }
 
@@ -153,21 +183,32 @@ img {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: 44px;
+  min-height: var(--control);
   padding: 0 var(--space-4);
-  border: 2px solid var(--ink);
-  border-radius: 3px;
+  border: max(var(--line) * 2, 1px) solid var(--ink);
+  border-radius: var(--radius);
   background: var(--ticket);
+  box-shadow: var(--raised);
   font-size: var(--ui);
   font-weight: 700;
   line-height: 1;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 120ms, color 120ms, border-color 120ms;
+  transition-property: background-color, color, border-color;
+  transition-duration: var(--op-duration-fast, 120ms);
+  transition-timing-function: var(--op-ease, ease);
+  /* Its own :active shows the press, so no grey browser flash, and a long
+     press doesn't select its label. */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-.btn:hover {
-  background: var(--ticket-press);
+/* Hover only where there is one: on touch a tapped button would keep it. */
+@media (hover: hover) {
+  .btn:hover {
+    background: var(--ticket-press);
+  }
 }
 
 .btn:active {
@@ -175,23 +216,28 @@ img {
 }
 
 .btn.primary {
-  background: var(--red);
-  border-color: var(--red);
-  color: var(--ticket);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
 }
 
-.btn.primary:hover {
-  background: var(--red-press);
-  border-color: var(--red-press);
+@media (hover: hover) {
+  .btn.primary:hover {
+    background: var(--primary-press);
+    border-color: var(--primary-press);
+  }
 }
 
 .btn.quiet {
   border-color: transparent;
   background: transparent;
+  box-shadow: none;
 }
 
-.btn.quiet:hover {
-  background: var(--pass-deep);
+@media (hover: hover) {
+  .btn.quiet:hover {
+    background: var(--pass-deep);
+  }
 }
 
 .btn[aria-pressed='true'] {
@@ -203,14 +249,65 @@ img {
   border-color: var(--perf);
   color: var(--ink-3);
   background: transparent;
+  box-shadow: none;
   cursor: not-allowed;
 }
 
 .btn svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: 2;
+  width: calc(var(--op-icon-size, 15px) * 18 / 15);
+  height: calc(var(--op-icon-size, 15px) * 18 / 15);
+  stroke-width: var(--op-icon-stroke, 2);
   flex: none;
+}
+
+/* Icons are Lucide's: outline on a 24-unit grid, in currentColor. The theme
+   sets their line (its stroke is on the same 24-unit grid, so it is used as
+   it is), their corners and ends, and their size in em of the text beside
+   them. Sous sizes each icon (its size attribute) for its 15px UI text, so
+   under a theme an icon keeps that proportion: the theme's size times its
+   own over 15, which is its own size exactly without a theme. An icon alone
+   in a big button stays big that way. :where() keeps these under any
+   component's own rule. A check drawn heavier (stroke-width 3) keeps its
+   proportion to the theme's line. */
+svg.lucide {
+  stroke-width: var(--op-icon-stroke, 2);
+  stroke-linejoin: var(--op-icon-join, round);
+  stroke-linecap: var(--op-icon-cap, round);
+}
+svg.lucide[stroke-width='3'] {
+  stroke-width: calc(var(--op-icon-stroke, 2) * 1.5);
+}
+:where(svg.lucide[width='13']) {
+  width: calc(var(--op-icon-size, 15px) * 13 / 15);
+  height: calc(var(--op-icon-size, 15px) * 13 / 15);
+}
+:where(svg.lucide[width='14']) {
+  width: calc(var(--op-icon-size, 15px) * 14 / 15);
+  height: calc(var(--op-icon-size, 15px) * 14 / 15);
+}
+:where(svg.lucide[width='15']) {
+  width: calc(var(--op-icon-size, 15px) * 15 / 15);
+  height: calc(var(--op-icon-size, 15px) * 15 / 15);
+}
+:where(svg.lucide[width='16']) {
+  width: calc(var(--op-icon-size, 15px) * 16 / 15);
+  height: calc(var(--op-icon-size, 15px) * 16 / 15);
+}
+:where(svg.lucide[width='17']) {
+  width: calc(var(--op-icon-size, 15px) * 17 / 15);
+  height: calc(var(--op-icon-size, 15px) * 17 / 15);
+}
+:where(svg.lucide[width='18']) {
+  width: calc(var(--op-icon-size, 15px) * 18 / 15);
+  height: calc(var(--op-icon-size, 15px) * 18 / 15);
+}
+:where(svg.lucide[width='20']) {
+  width: calc(var(--op-icon-size, 15px) * 20 / 15);
+  height: calc(var(--op-icon-size, 15px) * 20 / 15);
+}
+:where(svg.lucide[width='24']) {
+  width: calc(var(--op-icon-size, 15px) * 24 / 15);
+  height: calc(var(--op-icon-size, 15px) * 24 / 15);
 }
 
 .visually-hidden {
@@ -220,6 +317,18 @@ img {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* Changing page: a short cross-fade, as an app's screens change
+   (lib/router.svelte.js starts it). The masthead holds still above it. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--op-duration, 160ms);
+  animation-timing-function: var(--ease-out);
+}
+::view-transition-group(masthead) {
+  animation-duration: var(--op-duration, 160ms);
+  animation-timing-function: var(--ease-out);
 }
 
 @media (prefers-reduced-motion: reduce) {

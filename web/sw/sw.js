@@ -1,7 +1,8 @@
 // The Sous service worker. It keeps the app shell (index.html, this build's
 // assets, the icons and manifest) so the app opens without a connection, and
-// keeps photos as they are viewed. It never touches /v1 JSON, /mcp or /up:
-// the library's text is stored by the page itself, in IndexedDB.
+// keeps photos as they are viewed, and the Outpost theme as last seen. It
+// never touches /v1 JSON, /mcp or /up: the library's text is stored by the
+// page itself, in IndexedDB.
 //
 // A template: web/build/pwa.js fills in BUILD and PRECACHE at build time.
 
@@ -9,6 +10,8 @@ const BUILD = '__SOUS_BUILD__';
 const PRECACHE = __SOUS_PRECACHE__;
 const SHELL = `sous-shell-${BUILD}`;
 const IMAGES = 'sous-images-v1';
+const THEME_CACHE = 'sous-theme-v1';
+const THEME = '/.outpost/theme.css';
 const IMAGE_BUDGET = 200 * 1024 * 1024;
 const IMAGE_MAX = 10 * 1024 * 1024;
 const NAVIGATION_TIMEOUT = 3000;
@@ -77,12 +80,19 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (IMAGE.test(url.pathname)) {
-    const got = image(req, url.pathname);
+    // Each width is its own photo (?w=), so the query is part of the key.
+    const got = image(req, url.pathname + url.search);
     e.respondWith(got.then((g) => g.res));
     e.waitUntil(got.then((g) => g.kept));
     return;
   }
   if (BYPASS.test(url.pathname)) return;
+  if (url.pathname === THEME) {
+    const got = theme(req);
+    e.respondWith(got.then((g) => g.res));
+    e.waitUntil(got.then((g) => g.kept));
+    return;
+  }
   if (req.mode === 'navigate') {
     e.respondWith(navigate(req));
   } else if (url.pathname.startsWith('/assets/') || PRECACHE.includes(url.pathname)) {
@@ -111,10 +121,39 @@ async function shell() {
   return (await (await caches.open(SHELL)).match('/')) ?? (await caches.match('/'));
 }
 
+// The Outpost theme, stale-while-revalidate: the copy last seen answers at
+// once, so the installed app keeps the operator's theme without a
+// connection rather than dropping to Sous's own palette mid-cook, and the
+// network's answer replaces it for the next load. Only a stylesheet is
+// kept; a 404 (Outpost gone, or Sous run on its own) drops the copy, so the
+// fallbacks stand again from the load after.
+async function theme(req) {
+  const cache = await caches.open(THEME_CACHE);
+  const hit = await cache.match(THEME);
+  const fresh = fetch(req).then(
+    async (res) => {
+      const type = res.headers.get('content-type') ?? '';
+      try {
+        if (res.ok && res.type === 'basic' && type.startsWith('text/css')) await cache.put(THEME, res.clone());
+        else if (res.status === 404) await cache.delete(THEME);
+      } catch {
+        // A full disk: the theme is fetched again next time.
+      }
+      return res;
+    },
+    () => null,
+  );
+  if (hit) return { res: hit, kept: fresh.catch(() => {}) };
+  const res = await fresh;
+  return { res: res ?? Response.error(), kept: null };
+}
+
 // Photos are immutable, so a stored one is always right. A new one is kept
 // if it is an image of 10 MB or less, and the oldest go once the store
-// passes its budget. Without a connection an unseen photo fails, and the
-// page shows the dish's initial in its place.
+// passes its budget. Without a connection a scaled copy (?w=) not yet kept
+// falls back to the original if that was (a photo seen before scaled copies
+// existed); an unseen photo fails, and the page shows the dish's initial in
+// its place.
 async function image(req, key) {
   const cache = await caches.open(IMAGES);
   const hit = await cache.match(key, { ignoreVary: true });
@@ -123,7 +162,8 @@ async function image(req, key) {
   try {
     res = await fetch(req);
   } catch {
-    return { res: Response.error(), kept: null };
+    const original = key.includes('?') ? await cache.match(key.slice(0, key.indexOf('?')), { ignoreVary: true }) : null;
+    return { res: original ?? Response.error(), kept: null };
   }
   const type = res.headers.get('content-type') ?? '';
   if (!res.ok || res.type !== 'basic' || !type.startsWith('image/')) return { res, kept: null };
